@@ -53,6 +53,8 @@ export interface Account {
      * Pass the previous page's endCursor as `after` to fetch the next page.
      */
     staffProfiles: StaffProfileConnection
+    /** The account's active sites, oldest first. Empty when the account has none. */
+    sites: Site[]
     __typename: 'Account'
 }
 
@@ -142,16 +144,31 @@ export type AppointmentStatus = 'REQUESTED' | 'CONFIRMED' | 'CANCELLED' | 'COMPL
 export type AppointmentType = 'COLLECTION' | 'VALUATION'
 
 
+/** A payout bank account: a UK account or an IBAN. */
+export type BankAccount = (UkBankAccount | IbanBankAccount) & { __isUnion?: true }
+
+
 /** A consignor's payout bank account. */
 export interface BankDetails {
     /** Account holder name. */
     accountName: Scalars['String']
-    /** 8-digit account number. */
-    accountNumber: Scalars['String']
-    /** 6-digit sort code. */
-    sortCode: Scalars['String']
-    /** ISO 3166-1 alpha-2 country of the account (e.g. "GB"). */
+    /** The account: a UK account number and sort code, or an IBAN. */
+    account: BankAccount
+    /**
+     * ISO 3166-1 alpha-2 country of the account: "GB" for a UK account, the IBAN's first two
+     * letters for an IBAN.
+     */
     country: Scalars['String']
+    /**
+     * @deprecated Use account.
+     * 8-digit account number of a UK account; null for an IBAN.
+     */
+    accountNumber: (Scalars['String'] | null)
+    /**
+     * @deprecated Use account.
+     * 6-digit sort code of a UK account; null for an IBAN.
+     */
+    sortCode: (Scalars['String'] | null)
     __typename: 'BankDetails'
 }
 
@@ -335,7 +352,7 @@ export interface BuyerPremiumBand {
 
 /** Card payment method */
 export interface Card {
-    /** Unique card id */
+    /** Unique card id. Pass it to `setDefaultPaymentMethod` and `removePaymentMethod`. A card saved moments ago may first be listed with the payment provider's id for it; both ids are accepted. */
     id: Scalars['String']
     /** Card brand, e.g. Visa, Mastercard, Amex */
     brand: Scalars['String']
@@ -345,8 +362,22 @@ export interface Card {
     expirationYear: Scalars['Int']
     /** Last 4 digits of card number */
     last4: Scalars['String']
+    /** True for the card that payments and bid checks use by default. */
+    isDefault: Scalars['Boolean']
     __typename: 'Card'
 }
+
+
+/**
+ * A card payment for an order's invoice, opened with orderCheckout. The concrete type
+ * says which provider's embedded checkout the page mounts; more providers will join
+ * this union.
+ */
+export type Checkout = (StripeCheckout) & { __isUnion?: true }
+
+
+/** Where a card payment opened with orderCheckout stands. */
+export type CheckoutStatus = 'OPEN' | 'PROCESSING' | 'PAID' | 'EXPIRED' | 'FAILED'
 
 
 /** ClosingMethod represents how SaleItems are moved into CLOSING status and when they are CLOSED */
@@ -397,6 +428,43 @@ export interface Consignor {
     /** The consignor's username. Null when not set. */
     username: (Scalars['String'] | null)
     __typename: 'Consignor'
+}
+
+
+/**
+ * A post-sale advice: the letter giving the result of each of a consignor's items in a sale:
+ * its hammer price, its private treaty price, or Unsold.
+ */
+export interface ConsignorPostsaleAdvice {
+    id: Scalars['ID']
+    saleId: Scalars['String']
+    /** Title of the sale. Null when the sale has no title. */
+    saleTitle: (Scalars['String'] | null)
+    /**
+     * The live date of a live sale, else the closing date, else the open date (RFC3339). Null
+     * when none is set or the sale is not visible.
+     */
+    saleDate: (Scalars['String'] | null)
+    /** When the advice was emailed (RFC3339). */
+    sentAt: Scalars['String']
+    /** A short-lived link to download the advice document. */
+    download: (DocumentDownload | null)
+    __typename: 'ConsignorPostsaleAdvice'
+}
+
+
+/** Pass pageInfo.endCursor as after to get the next page. */
+export interface ConsignorPostsaleAdviceConnection {
+    edges: ConsignorPostsaleAdviceEdge[]
+    pageInfo: PageInfo
+    __typename: 'ConsignorPostsaleAdviceConnection'
+}
+
+export interface ConsignorPostsaleAdviceEdge {
+    /** Pass as after to get the advices that follow this one. */
+    cursor: Scalars['String']
+    node: ConsignorPostsaleAdvice
+    __typename: 'ConsignorPostsaleAdviceEdge'
 }
 
 
@@ -792,8 +860,8 @@ export interface FacetStats {
 export interface FacetValue {
     /**
      * The value to filter by (pass it back in filterBy). Usually human-readable
-     * (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — e.g. the
-     * departmentIds facet's value is a department id.
+     * (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — the
+     * departmentIds and saleGenreId facets' values are department and genre ids.
      */
     value: Scalars['String']
     /** Number of items with this value */
@@ -802,8 +870,8 @@ export interface FacetValue {
     highlighted: (Scalars['String'] | null)
     /**
      * A friendly value to render to clients. Equals value for most facets; it
-     * differs only when value is an opaque id (e.g. the departmentIds facet resolves
-     * each id to its department name). Render this, filter by value.
+     * differs only when value is an opaque id (the departmentIds and saleGenreId
+     * facets resolve each id to its department or genre name). Render this, filter by value.
      */
     label: (Scalars['String'] | null)
     __typename: 'FacetValue'
@@ -900,6 +968,20 @@ export interface GetUserBidsInput {
 }
 
 
+/** Whether VAT is added to this lot's hammer price and the symbol to show beside it. */
+export interface HammerVAT {
+    /** The kind of VAT added to the hammer price. */
+    kind: HammerVATKind
+    /** Symbol to show beside the lot. Null when kind is NONE or the house shows no symbol for it. */
+    glyph: (Scalars['String'] | null)
+    __typename: 'HammerVAT'
+}
+
+
+/** The kind of VAT added to a lot's hammer price. */
+export type HammerVATKind = 'NONE' | 'STANDARD' | 'IMPORT'
+
+
 /** A connection wrapper for highlighted items. */
 export interface HighlightedItemConnection {
     /** The list of highlighted item edges. */
@@ -923,6 +1005,16 @@ export interface HttpHeader {
     key: Scalars['String']
     value: Scalars['String']
     __typename: 'HttpHeader'
+}
+
+
+/** A bank account named by its IBAN. */
+export interface IbanBankAccount {
+    /** The IBAN, without spaces and in capitals. */
+    iban: Scalars['String']
+    /** The BIC (SWIFT code) in capitals; null when none was given. */
+    bic: (Scalars['String'] | null)
+    __typename: 'IbanBankAccount'
 }
 
 export type IdType = 'ID' | 'URI'
@@ -981,7 +1073,7 @@ export interface Invoice {
 }
 
 
-/** The VAT shown on an invoice at one rate. */
+/** The VAT shown at one rate. */
 export interface InvoiceTaxBand {
     /** As printed, for example Standard rate. */
     name: Scalars['String']
@@ -1126,6 +1218,11 @@ export interface Item {
     feeRules: FeeRule[]
     /** The premiums a buyer pays on this lot, on top of the hammer price. Fixed once the lot closes. */
     buyerPremiums: BuyerPremium[]
+    /**
+     * VAT added to this lot's hammer price today, and the symbol to show beside the lot.
+     * Null only when the lot's VAT treatment could not be determined; see errors.
+     */
+    hammerVAT: (HammerVAT | null)
     /** Whether the item is hidden from public view. */
     hidden: Scalars['Boolean']
     /**
@@ -1169,8 +1266,19 @@ export interface Item {
     siteLocation: (SiteLocation | null)
     /** Section markers of this item's sale whose item-number range covers this item's item number. */
     sectionMarkers: SectionMarker[]
-    /** CITES licence number for this item, when subject to CITES regulations. */
+    /**
+     * CITES licence number for this item, when subject to CITES regulations. Once the item has
+     * closed, this is the number it had when it closed.
+     */
     citesLicenceNumber: (Scalars['String'] | null)
+    /**
+     * The auction house's public requirements for this item, such as a licence or a notice for
+     * bidders, in alphabetical order of the house's names for them, with ARR last when it applies.
+     * While the item is open they follow the underlying item. When it closes, which requirements
+     * apply and their values are kept; symbols, texts and labels follow the house's current settings.
+     * Null with an error when they cannot be read.
+     */
+    requirements: (ItemRequirement[] | null)
     /** Creators (makers/artists) of this item, by name. Empty when none are recorded. */
     creators: Creator[]
     __typename: 'Item'
@@ -1269,6 +1377,31 @@ export interface ItemPackaging {
     /** When the packaging was last modified (RFC3339) */
     modified: Scalars['String']
     __typename: 'ItemPackaging'
+}
+
+
+/** A requirement the auction house has marked an item with, shown to bidders. */
+export interface ItemRequirement {
+    /** Symbol the house shows next to items with this requirement. Null when none is set. */
+    glyph: (Scalars['String'] | null)
+    /** The house's text for bidders about this requirement. Null when none is set. */
+    text: (Scalars['String'] | null)
+    /**
+     * The values the house filled in for this item, in the house's order. A value not filled in
+     * is an empty string.
+     */
+    values: ItemRequirementValue[]
+    __typename: 'ItemRequirement'
+}
+
+
+/** One value of an item requirement, such as a licence number. */
+export interface ItemRequirementValue {
+    /** What the value is, as the house labels it. */
+    label: Scalars['String']
+    /** The value for this item; an empty string when not filled in. */
+    value: Scalars['String']
+    __typename: 'ItemRequirementValue'
 }
 
 
@@ -1487,7 +1620,7 @@ export interface Me {
     saleItemSubscriptions: ItemsConnection
     /** Notification settings for the logged in user. */
     notificationSettings: UserNotificationSettings
-    /** Latest items that user has placed a bid on. */
+    /** Items the logged-in user has bid on, most recent bid first. `first` accepts 1 to 50. */
     latestItemBids: ItemsConnection
     /**
      * @deprecated use addresses
@@ -1503,8 +1636,13 @@ export interface Me {
     addresses: MailingAddress[]
     /** Phones */
     phoneAddresses: PhoneAddress[]
-    /** Default payment method */
+    /** Default payment method. `paymentMethods` lists all of the user's saved cards. */
     defaultPaymentMethod: (PaymentMethod | null)
+    /**
+     * The logged-in user's saved cards for this account, the default first. Expired cards
+     * are included so they can be removed; check the expiry before relying on one.
+     */
+    paymentMethods: PaymentMethod[]
     /** True if the logged-in user is blocked from participating in sales. */
     blocked: Scalars['Boolean']
     /**
@@ -1519,6 +1657,11 @@ export interface Me {
      * latest sent revision of each, most recently sent first. Empty when not logged in.
      */
     presaleAdvices: ConsignorPresaleAdviceConnection
+    /**
+     * Post-sale advices the auction house has emailed to the logged-in user as a consignor: the
+     * latest sent revision of each, most recently sent first. Empty when not logged in.
+     */
+    postsaleAdvices: ConsignorPostsaleAdviceConnection
     /**
      * The logged-in user's appointments at this auction house, most recently requested first. With
      * upcomingOnly, only requested and confirmed appointments that have not started, soonest first.
@@ -1538,6 +1681,12 @@ export interface Me {
     orders: OrderConnection
     /** One of the logged-in user's orders. Null when there is no such order. */
     order: (Order | null)
+    /**
+     * The logged-in user's valuation requests at this auction house, newest first. Only requests
+     * sent while logged in to this house appear. Empty when not logged in. Page with
+     * pageInfo.endCursor as after; at most 20 per page.
+     */
+    valuationRequests: MyValuationRequestConnection
     __typename: 'Me'
 }
 
@@ -1647,8 +1796,8 @@ export interface Mutation {
     /** Update user information. */
     updateUser: Me
     /**
-     * Set the logged-in user's payout bank details. All three fields are required and
-     * replace the stored set.
+     * Set the logged-in user's payout bank details, replacing the stored set. See
+     * BankDetailsInput.
      */
     updateMyBankDetails: BankDetails
     /**
@@ -1664,6 +1813,28 @@ export interface Mutation {
     deletePhone: Scalars['Boolean']
     /** Set default payment method */
     setDefaultPaymentMethod: PaymentMethod
+    /**
+     * Remove one of the logged-in user's saved cards. A removed card cannot be restored;
+     * add it again to use it. Removing a card that is already removed succeeds.
+     * Errors with NOT_FOUND when the id is not one of the user's cards.
+     */
+    removePaymentMethod: RemovePaymentMethodPayload
+    /**
+     * Open the card payment for one of the logged-in user's orders, when its invoice
+     * can be paid here (Order.payableOnline). The page pays inside itself: it mounts
+     * the provider's embedded checkout with the returned values, and the buyer is
+     * not sent to another site. The concrete type says which provider's checkout to
+     * mount. Its credentials are set only while status is OPEN: PROCESSING means a
+     * payment is still being opened or is settling, so read the order's checkout again
+     * shortly; PAID means nothing is left to pay. Calling it again while the payment
+     * is open returns the same session; once it has expired, a new one is opened.
+     * When the buyer completes the payment the provider sends them to returnUrl.
+     * The error's extensions.code is 412 when the invoice is already paid or cannot
+     * be paid here, 400 when returnUrl is not an https address on this auction
+     * house's site, 404 when the order is not the user's, and 500 when the payment
+     * could not be opened; try again. extensions.details says which.
+     */
+    orderCheckout: Checkout
     /**
      * Submit an offer on an item as the authenticated buyer. The buyer identity is
      * derived server-side from the session; it is never taken from client input.
@@ -1740,6 +1911,44 @@ export interface Mutation {
      */
     requestConditionReport: RequestConditionReportPayload
     __typename: 'Mutation'
+}
+
+
+/** A valuation request the logged-in user sent. */
+export interface MyValuationRequest {
+    id: Scalars['ID']
+    /** Short reference to quote when contacting the house. */
+    reference: Scalars['String']
+    /** When the request was received (RFC3339). */
+    submittedAt: Scalars['String']
+    status: ValuationRequestStatus
+    /** The items in the request, in display order. */
+    items: MyValuationRequestItem[]
+    __typename: 'MyValuationRequest'
+}
+
+export interface MyValuationRequestConnection {
+    edges: MyValuationRequestEdge[]
+    pageInfo: PageInfo
+    __typename: 'MyValuationRequestConnection'
+}
+
+export interface MyValuationRequestEdge {
+    cursor: Scalars['String']
+    node: MyValuationRequest
+    __typename: 'MyValuationRequestEdge'
+}
+
+
+/** One item in a valuation request the logged-in user sent. */
+export interface MyValuationRequestItem {
+    /** Null for requests sent before items had titles. */
+    title: (Scalars['String'] | null)
+    /** The item type's name when the request was sent. Null when none was chosen. */
+    itemTypeName: (Scalars['String'] | null)
+    /** The item's first photo. Null when it cannot be loaded. */
+    photoUrl: (Scalars['String'] | null)
+    __typename: 'MyValuationRequestItem'
 }
 
 export type Node = (Department | DutchSale | FeeRule | Item | Metafield | Sale | StaffProfile | UserBid) & { __isUnion?: true }
@@ -1839,16 +2048,35 @@ export interface Order {
     currency: Scalars['String']
     status: OrderStatus
     lines: OrderLine[]
+    /** Charges the house added to the order as a whole, which belong to no lot. Empty when there are none. */
+    charges: OrderCharge[]
+    /** The sum of the fees on all the charges, in minor units. Zero when there are none. */
+    chargesTotal: Scalars['Int']
     billingAddress: (MailingAddress | null)
     shippingAddress: (MailingAddress | null)
-    /** Hammer plus fees over all lines, in minor units. */
+    /** Hammer plus fees over all lines, plus the charges, in minor units, before any tax. */
     total: Scalars['Int']
+    /** The total plus all tax, in minor units. Can exceed total plus taxTotal, since tax that is part of a price rather than itemised counts here but is never shown separately. */
+    totalIncludingTax: Scalars['Int']
+    /** Received against the order, net of refunds, in minor units. */
     amountPaid: Scalars['Int']
     amountDue: Scalars['Int']
-    /** The VAT shown on the order's invoice, in minor units. Zero until an invoice is issued through Basta and when no VAT is shown. */
+    /** Refunded to the buyer, in minor units. Zero until an invoice is issued through Basta. */
+    amountRefunded: Scalars['Int']
+    /** True when the order's invoice can be paid here by card now: pay it with orderCheckout. */
+    payableOnline: Scalars['Boolean']
+    /**
+     * The buyer's current card payment, opened with orderCheckout; null when there is
+     * none. Reading the order after the buyer completes the payment also confirms it,
+     * so status may move to PAID here first.
+     */
+    checkout: (Checkout | null)
+    /** The VAT itemised on the order, in minor units. Zero when none is shown, and before the tax is computed when no invoice stands. Once an invoice is issued it shows the same figure. */
     taxTotal: Scalars['Int']
-    /** The VAT shown on the order's invoice, one entry per rate. Empty when none is shown. */
+    /** The VAT itemised on the order, one entry per rate. Empty when none is shown. Once an invoice is issued it shows the same bands. */
     taxBands: InvoiceTaxBand[]
+    /** The buyer's premium on the order's invoice as printed, in minor units: part of the fees. A premium on a margin scheme lot includes its VAT. Null until an invoice is issued through Basta, and for some invoices issued before this figure was available. */
+    buyersPremiumTotal: (Scalars['Int'] | null)
     /** YYYY-MM-DD the order asks to be paid by. */
     dueAt: (Scalars['String'] | null)
     /** INV-0042: the order's invoice number once the house has issued one. */
@@ -1857,6 +2085,18 @@ export interface Order {
     invoice: (Invoice | null)
     created: Scalars['String']
     __typename: 'Order'
+}
+
+
+/** A charge the house added to the order as a whole, which belongs to no lot. */
+export interface OrderCharge {
+    /** What the charge is called on the invoice, for example Additional charges. */
+    description: Scalars['String']
+    /** The sum of its fees, in minor units. */
+    amount: Scalars['Int']
+    /** What makes up the charge. */
+    fees: OrderLineFee[]
+    __typename: 'OrderCharge'
 }
 
 export interface OrderConnection {
@@ -1877,8 +2117,10 @@ export interface OrderLine {
     /** Hammer price in minor units. */
     hammer: Scalars['Int']
     fees: OrderLineFee[]
-    /** Hammer plus fees. */
+    /** Hammer plus fees, before tax. */
     total: Scalars['Int']
+    /** The VAT itemised on this line's hammer and fees, in minor units. Zero when none is shown. */
+    taxTotal: Scalars['Int']
     __typename: 'OrderLine'
 }
 
@@ -2028,7 +2270,12 @@ export interface Query {
     consignorFollowerCount: Scalars['Int']
     /** Get current server time. */
     serverTime: ServerTime
-    /** This method is only available to basta users and front ends written by Basta */
+    /**
+     * @deprecated Pay with orderCheckout; this remains for auction houses still invoicing through their payment provider and is removed once every house issues invoices on Basta.
+     * This method is only available to basta users and front ends written by Basta.
+     * An order whose invoice can be paid on Basta (Order.payableOnline) is paid with
+     * orderCheckout instead.
+     */
     paymentSession: PaymentSession
     /**
      * Search across different node types in the graph (items and sales).
@@ -2077,6 +2324,21 @@ export interface RangeRule {
     /** Step of the rule */
     step: Scalars['Int']
     __typename: 'RangeRule'
+}
+
+
+/** The result of removing a saved card. */
+export interface RemovePaymentMethodPayload {
+    /** The id of the card that was removed, as given in the input. */
+    removedPaymentMethodId: Scalars['String']
+    /** The logged-in user's remaining saved cards, the default first. */
+    paymentMethods: PaymentMethod[]
+    /**
+     * The default card after the removal. Null when there is none; when exactly one usable
+     * card remains it becomes the default.
+     */
+    defaultPaymentMethod: (PaymentMethod | null)
+    __typename: 'RemovePaymentMethodPayload'
 }
 
 export type RenderMode = 'REDIRECT' | 'EMBED'
@@ -2489,6 +2751,8 @@ export interface StaffProfile {
     attributes: (Scalars['JSON'] | null)
     /** Public JSON Schema for attributes (private properties removed). */
     effectiveSchema: (Scalars['JSON'] | null)
+    /** Biography of the staff member as sanitised rich-text HTML. Null when not set. */
+    biography: (Scalars['String'] | null)
     __typename: 'StaffProfile'
 }
 
@@ -2502,6 +2766,27 @@ export interface StaffProfileEdge {
     cursor: Scalars['String']
     node: StaffProfile
     __typename: 'StaffProfileEdge'
+}
+
+
+/** A payment the page completes with Stripe's embedded checkout. */
+export interface StripeCheckout {
+    id: Scalars['ID']
+    status: CheckoutStatus
+    /** UTC RFC3339. The payment stops being accepted after this. */
+    expiresAt: Scalars['String']
+    /** The order as it stands now. */
+    order: (Order | null)
+    /** Publishable key to initialise Stripe.js with. Set only while status is OPEN. */
+    publishableKey: (Scalars['String'] | null)
+    /** The Stripe account to initialise Stripe.js for, when the payment is made on the auction house's own Stripe account. Set only while status is OPEN; null when Stripe.js needs no account. */
+    stripeAccountId: (Scalars['String'] | null)
+    /**
+     * Secret that mounts this payment in Stripe's embedded checkout. Set only while
+     * status is OPEN. Valid only for this payment; do not store or log it.
+     */
+    clientSecret: (Scalars['String'] | null)
+    __typename: 'StripeCheckout'
 }
 
 
@@ -2579,6 +2864,16 @@ export interface Tag {
     /** Tag name */
     name: Scalars['String']
     __typename: 'Tag'
+}
+
+
+/** A UK bank account. */
+export interface UkBankAccount {
+    /** 8-digit account number. */
+    accountNumber: Scalars['String']
+    /** 6-digit sort code. */
+    sortCode: Scalars['String']
+    __typename: 'UkBankAccount'
 }
 
 export interface UserAccountSubscription {
@@ -2710,6 +3005,11 @@ export interface ValuationForm {
     maxItemCount: Scalars['Int']
     /** The house's top-level item types, in the house's order. May be empty. */
     itemTypes: ValuationItemType[]
+    /**
+     * Where a submitter may say they heard of the house, sorted by name, for sourceId. Ask
+     * only when nobody is logged in. May be empty.
+     */
+    sources: ValuationSource[]
     __typename: 'ValuationForm'
 }
 
@@ -2731,6 +3031,16 @@ export interface ValuationPhotoUploadUrl {
     /** Headers the PUT must send. */
     headers: HttpHeader[]
     __typename: 'ValuationPhotoUploadUrl'
+}
+
+export type ValuationRequestStatus = 'NEW' | 'IN_PROGRESS' | 'CLOSED'
+
+
+/** A way a submitter may have heard of the auction house. */
+export interface ValuationSource {
+    id: Scalars['ID']
+    name: Scalars['String']
+    __typename: 'ValuationSource'
 }
 
 
@@ -2788,6 +3098,8 @@ export interface AccountGenqlSelection{
     first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), 
     /** Only staff in this department. */
     departmentId?: (Scalars['ID'] | null)} })
+    /** The account's active sites, oldest first. Empty when the account has none. */
+    sites?: SiteGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -2882,27 +3194,66 @@ export interface AppointmentEdgeGenqlSelection{
 }
 
 
+/** A payout bank account: a UK account or an IBAN. */
+export interface BankAccountGenqlSelection{
+    on_UkBankAccount?:UkBankAccountGenqlSelection,
+    on_IbanBankAccount?:IbanBankAccountGenqlSelection,
+    __typename?: boolean | number
+}
+
+
+/** A payout bank account to set. Set exactly one field. */
+export interface BankAccountInput {
+/** A UK account number and sort code. */
+uk?: (UkBankAccountInput | null),
+/** An account named by its IBAN. */
+iban?: (IbanBankAccountInput | null)}
+
+
 /** A consignor's payout bank account. */
 export interface BankDetailsGenqlSelection{
     /** Account holder name. */
     accountName?: boolean | number
-    /** 8-digit account number. */
-    accountNumber?: boolean | number
-    /** 6-digit sort code. */
-    sortCode?: boolean | number
-    /** ISO 3166-1 alpha-2 country of the account (e.g. "GB"). */
+    /** The account: a UK account number and sort code, or an IBAN. */
+    account?: BankAccountGenqlSelection
+    /**
+     * ISO 3166-1 alpha-2 country of the account: "GB" for a UK account, the IBAN's first two
+     * letters for an IBAN.
+     */
     country?: boolean | number
+    /**
+     * @deprecated Use account.
+     * 8-digit account number of a UK account; null for an IBAN.
+     */
+    accountNumber?: boolean | number
+    /**
+     * @deprecated Use account.
+     * 6-digit sort code of a UK account; null for an IBAN.
+     */
+    sortCode?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
 
 
 /**
- * Payout bank details to set. Name/account/sort are required and replace the stored
- * set. Shape is validated server-side (8-digit account number, 6-digit sort code).
+ * Payout bank details to set; they replace the stored set. Send `account`, or the deprecated
+ * `accountNumber` and `sortCode` for a UK account, never both. The shape is validated
+ * server-side.
  */
-export interface BankDetailsInput {accountName: Scalars['String'],accountNumber: Scalars['String'],sortCode: Scalars['String'],
-/** ISO 3166-1 alpha-2 country. Optional; defaults to "GB". Only GB is supported for now. */
+export interface BankDetailsInput {
+/** Account holder name. At most 255 characters. */
+accountName: Scalars['String'],
+/** The account: a UK account number and sort code, or an IBAN. */
+account?: (BankAccountInput | null),
+/** 8-digit account number of a UK account. */
+accountNumber?: (Scalars['String'] | null),
+/** 6-digit sort code of a UK account. */
+sortCode?: (Scalars['String'] | null),
+/**
+ * ISO 3166-1 alpha-2 country. Optional; when sent it must match the account: "GB" for a UK
+ * account, the IBAN's first two letters for an IBAN.
+ */
 country?: (Scalars['String'] | null)}
 
 export interface BastaLiveStreamGenqlSelection{
@@ -3103,7 +3454,7 @@ reason?: (Scalars['String'] | null)}
 
 /** Card payment method */
 export interface CardGenqlSelection{
-    /** Unique card id */
+    /** Unique card id. Pass it to `setDefaultPaymentMethod` and `removePaymentMethod`. A card saved moments ago may first be listed with the payment provider's id for it; both ids are accepted. */
     id?: boolean | number
     /** Card brand, e.g. Visa, Mastercard, Amex */
     brand?: boolean | number
@@ -3113,8 +3464,21 @@ export interface CardGenqlSelection{
     expirationYear?: boolean | number
     /** Last 4 digits of card number */
     last4?: boolean | number
+    /** True for the card that payments and bid checks use by default. */
+    isDefault?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
+}
+
+
+/**
+ * A card payment for an order's invoice, opened with orderCheckout. The concrete type
+ * says which provider's embedded checkout the page mounts; more providers will join
+ * this union.
+ */
+export interface CheckoutGenqlSelection{
+    on_StripeCheckout?:StripeCheckoutGenqlSelection,
+    __typename?: boolean | number
 }
 
 
@@ -3163,6 +3527,46 @@ export interface ConsignorGenqlSelection{
     isMain?: boolean | number
     /** The consignor's username. Null when not set. */
     username?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A post-sale advice: the letter giving the result of each of a consignor's items in a sale:
+ * its hammer price, its private treaty price, or Unsold.
+ */
+export interface ConsignorPostsaleAdviceGenqlSelection{
+    id?: boolean | number
+    saleId?: boolean | number
+    /** Title of the sale. Null when the sale has no title. */
+    saleTitle?: boolean | number
+    /**
+     * The live date of a live sale, else the closing date, else the open date (RFC3339). Null
+     * when none is set or the sale is not visible.
+     */
+    saleDate?: boolean | number
+    /** When the advice was emailed (RFC3339). */
+    sentAt?: boolean | number
+    /** A short-lived link to download the advice document. */
+    download?: DocumentDownloadGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Pass pageInfo.endCursor as after to get the next page. */
+export interface ConsignorPostsaleAdviceConnectionGenqlSelection{
+    edges?: ConsignorPostsaleAdviceEdgeGenqlSelection
+    pageInfo?: PageInfoGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ConsignorPostsaleAdviceEdgeGenqlSelection{
+    /** Pass as after to get the advices that follow this one. */
+    cursor?: boolean | number
+    node?: ConsignorPostsaleAdviceGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -3648,8 +4052,8 @@ export interface FacetStatsGenqlSelection{
 export interface FacetValueGenqlSelection{
     /**
      * The value to filter by (pass it back in filterBy). Usually human-readable
-     * (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — e.g. the
-     * departmentIds facet's value is a department id.
+     * (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — the
+     * departmentIds and saleGenreId facets' values are department and genre ids.
      */
     value?: boolean | number
     /** Number of items with this value */
@@ -3658,8 +4062,8 @@ export interface FacetValueGenqlSelection{
     highlighted?: boolean | number
     /**
      * A friendly value to render to clients. Equals value for most facets; it
-     * differs only when value is an opaque id (e.g. the departmentIds facet resolves
-     * each id to its department name). Render this, filter by value.
+     * differs only when value is an opaque id (the departmentIds and saleGenreId
+     * facets resolve each id to its department or genre name). Render this, filter by value.
      */
     label?: boolean | number
     __typename?: boolean | number
@@ -3751,6 +4155,17 @@ export interface GetUserBidsInputGenqlSelection{
 }
 
 
+/** Whether VAT is added to this lot's hammer price and the symbol to show beside it. */
+export interface HammerVATGenqlSelection{
+    /** The kind of VAT added to the hammer price. */
+    kind?: boolean | number
+    /** Symbol to show beside the lot. Null when kind is NONE or the house shows no symbol for it. */
+    glyph?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
 /** A connection wrapper for highlighted items. */
 export interface HighlightedItemConnectionGenqlSelection{
     /** The list of highlighted item edges. */
@@ -3778,6 +4193,28 @@ export interface HttpHeaderGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** A bank account named by its IBAN. */
+export interface IbanBankAccountGenqlSelection{
+    /** The IBAN, without spaces and in capitals. */
+    iban?: boolean | number
+    /** The BIC (SWIFT code) in capitals; null when none was given. */
+    bic?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A bank account named by its IBAN. */
+export interface IbanBankAccountInput {
+/**
+ * The IBAN. Spaces are ignored and letters may be any case. The country, length and check
+ * digits are validated.
+ */
+iban: Scalars['String'],
+/** Optional BIC (SWIFT code), 8 or 11 characters. */
+bic?: (Scalars['String'] | null)}
 
 
 /** Identity verification status of the logged-in user. */
@@ -3835,7 +4272,7 @@ export interface InvoiceGenqlSelection{
 }
 
 
-/** The VAT shown on an invoice at one rate. */
+/** The VAT shown at one rate. */
 export interface InvoiceTaxBandGenqlSelection{
     /** As printed, for example Standard rate. */
     name?: boolean | number
@@ -3981,6 +4418,11 @@ export interface ItemGenqlSelection{
     feeRules?: FeeRuleGenqlSelection
     /** The premiums a buyer pays on this lot, on top of the hammer price. Fixed once the lot closes. */
     buyerPremiums?: BuyerPremiumGenqlSelection
+    /**
+     * VAT added to this lot's hammer price today, and the symbol to show beside the lot.
+     * Null only when the lot's VAT treatment could not be determined; see errors.
+     */
+    hammerVAT?: HammerVATGenqlSelection
     /** Whether the item is hidden from public view. */
     hidden?: boolean | number
     /**
@@ -4024,8 +4466,19 @@ export interface ItemGenqlSelection{
     siteLocation?: SiteLocationGenqlSelection
     /** Section markers of this item's sale whose item-number range covers this item's item number. */
     sectionMarkers?: SectionMarkerGenqlSelection
-    /** CITES licence number for this item, when subject to CITES regulations. */
+    /**
+     * CITES licence number for this item, when subject to CITES regulations. Once the item has
+     * closed, this is the number it had when it closed.
+     */
     citesLicenceNumber?: boolean | number
+    /**
+     * The auction house's public requirements for this item, such as a licence or a notice for
+     * bidders, in alphabetical order of the house's names for them, with ARR last when it applies.
+     * While the item is open they follow the underlying item. When it closes, which requirements
+     * apply and their values are kept; symbols, texts and labels follow the house's current settings.
+     * Null with an error when they cannot be read.
+     */
+    requirements?: ItemRequirementGenqlSelection
     /** Creators (makers/artists) of this item, by name. Empty when none are recorded. */
     creators?: CreatorGenqlSelection
     __typename?: boolean | number
@@ -4146,6 +4599,33 @@ export interface ItemPackagingGenqlSelection{
     created?: boolean | number
     /** When the packaging was last modified (RFC3339) */
     modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A requirement the auction house has marked an item with, shown to bidders. */
+export interface ItemRequirementGenqlSelection{
+    /** Symbol the house shows next to items with this requirement. Null when none is set. */
+    glyph?: boolean | number
+    /** The house's text for bidders about this requirement. Null when none is set. */
+    text?: boolean | number
+    /**
+     * The values the house filled in for this item, in the house's order. A value not filled in
+     * is an empty string.
+     */
+    values?: ItemRequirementValueGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** One value of an item requirement, such as a licence number. */
+export interface ItemRequirementValueGenqlSelection{
+    /** What the value is, as the house labels it. */
+    label?: boolean | number
+    /** The value for this item; an empty string when not filled in. */
+    value?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -4385,8 +4865,8 @@ export interface MeGenqlSelection{
     saleItemSubscriptions?: (ItemsConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /** Notification settings for the logged in user. */
     notificationSettings?: UserNotificationSettingsGenqlSelection
-    /** Latest items that user has placed a bid on. */
-    latestItemBids?: (ItemsConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null)} })
+    /** Items the logged-in user has bid on, most recent bid first. `first` accepts 1 to 50. */
+    latestItemBids?: (ItemsConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /**
      * @deprecated use addresses
      * Primary Billing address
@@ -4401,8 +4881,13 @@ export interface MeGenqlSelection{
     addresses?: MailingAddressGenqlSelection
     /** Phones */
     phoneAddresses?: PhoneAddressGenqlSelection
-    /** Default payment method */
+    /** Default payment method. `paymentMethods` lists all of the user's saved cards. */
     defaultPaymentMethod?: PaymentMethodGenqlSelection
+    /**
+     * The logged-in user's saved cards for this account, the default first. Expired cards
+     * are included so they can be removed; check the expiry before relying on one.
+     */
+    paymentMethods?: PaymentMethodGenqlSelection
     /** True if the logged-in user is blocked from participating in sales. */
     blocked?: boolean | number
     /**
@@ -4417,6 +4902,11 @@ export interface MeGenqlSelection{
      * latest sent revision of each, most recently sent first. Empty when not logged in.
      */
     presaleAdvices?: (ConsignorPresaleAdviceConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
+    /**
+     * Post-sale advices the auction house has emailed to the logged-in user as a consignor: the
+     * latest sent revision of each, most recently sent first. Empty when not logged in.
+     */
+    postsaleAdvices?: (ConsignorPostsaleAdviceConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /**
      * The logged-in user's appointments at this auction house, most recently requested first. With
      * upcomingOnly, only requested and confirmed appointments that have not started, soonest first.
@@ -4436,6 +4926,12 @@ export interface MeGenqlSelection{
     orders?: (OrderConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /** One of the logged-in user's orders. Null when there is no such order. */
     order?: (OrderGenqlSelection & { __args: {id: Scalars['ID']} })
+    /**
+     * The logged-in user's valuation requests at this auction house, newest first. Only requests
+     * sent while logged in to this house appear. Empty when not logged in. Page with
+     * pageInfo.endCursor as after; at most 20 per page.
+     */
+    valuationRequests?: (MyValuationRequestConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -4541,8 +5037,8 @@ export interface MutationGenqlSelection{
     /** Update user information. */
     updateUser?: (MeGenqlSelection & { __args: {input: UpdateUserInput} })
     /**
-     * Set the logged-in user's payout bank details. All three fields are required and
-     * replace the stored set.
+     * Set the logged-in user's payout bank details, replacing the stored set. See
+     * BankDetailsInput.
      */
     updateMyBankDetails?: (BankDetailsGenqlSelection & { __args: {input: BankDetailsInput} })
     /**
@@ -4558,6 +5054,28 @@ export interface MutationGenqlSelection{
     deletePhone?: { __args: {phoneId: Scalars['String']} }
     /** Set default payment method */
     setDefaultPaymentMethod?: (PaymentMethodGenqlSelection & { __args: {input: SetDefaultPaymentMethodInput} })
+    /**
+     * Remove one of the logged-in user's saved cards. A removed card cannot be restored;
+     * add it again to use it. Removing a card that is already removed succeeds.
+     * Errors with NOT_FOUND when the id is not one of the user's cards.
+     */
+    removePaymentMethod?: (RemovePaymentMethodPayloadGenqlSelection & { __args: {input: RemovePaymentMethodInput} })
+    /**
+     * Open the card payment for one of the logged-in user's orders, when its invoice
+     * can be paid here (Order.payableOnline). The page pays inside itself: it mounts
+     * the provider's embedded checkout with the returned values, and the buyer is
+     * not sent to another site. The concrete type says which provider's checkout to
+     * mount. Its credentials are set only while status is OPEN: PROCESSING means a
+     * payment is still being opened or is settling, so read the order's checkout again
+     * shortly; PAID means nothing is left to pay. Calling it again while the payment
+     * is open returns the same session; once it has expired, a new one is opened.
+     * When the buyer completes the payment the provider sends them to returnUrl.
+     * The error's extensions.code is 412 when the invoice is already paid or cannot
+     * be paid here, 400 when returnUrl is not an https address on this auction
+     * house's site, 404 when the order is not the user's, and 500 when the payment
+     * could not be opened; try again. extensions.details says which.
+     */
+    orderCheckout?: (CheckoutGenqlSelection & { __args: {input: OrderCheckoutInput} })
     /**
      * Submit an offer on an item as the authenticated buyer. The buyer identity is
      * derived server-side from the session; it is never taken from client input.
@@ -4633,6 +5151,48 @@ export interface MutationGenqlSelection{
      * request instead of making a new one.
      */
     requestConditionReport?: (RequestConditionReportPayloadGenqlSelection & { __args: {input: RequestConditionReportInput} })
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A valuation request the logged-in user sent. */
+export interface MyValuationRequestGenqlSelection{
+    id?: boolean | number
+    /** Short reference to quote when contacting the house. */
+    reference?: boolean | number
+    /** When the request was received (RFC3339). */
+    submittedAt?: boolean | number
+    status?: boolean | number
+    /** The items in the request, in display order. */
+    items?: MyValuationRequestItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface MyValuationRequestConnectionGenqlSelection{
+    edges?: MyValuationRequestEdgeGenqlSelection
+    pageInfo?: PageInfoGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface MyValuationRequestEdgeGenqlSelection{
+    cursor?: boolean | number
+    node?: MyValuationRequestGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** One item in a valuation request the logged-in user sent. */
+export interface MyValuationRequestItemGenqlSelection{
+    /** Null for requests sent before items had titles. */
+    title?: boolean | number
+    /** The item type's name when the request was sent. Null when none was chosen. */
+    itemTypeName?: boolean | number
+    /** The item's first photo. Null when it cannot be loaded. */
+    photoUrl?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -4736,16 +5296,35 @@ export interface OrderGenqlSelection{
     currency?: boolean | number
     status?: boolean | number
     lines?: OrderLineGenqlSelection
+    /** Charges the house added to the order as a whole, which belong to no lot. Empty when there are none. */
+    charges?: OrderChargeGenqlSelection
+    /** The sum of the fees on all the charges, in minor units. Zero when there are none. */
+    chargesTotal?: boolean | number
     billingAddress?: MailingAddressGenqlSelection
     shippingAddress?: MailingAddressGenqlSelection
-    /** Hammer plus fees over all lines, in minor units. */
+    /** Hammer plus fees over all lines, plus the charges, in minor units, before any tax. */
     total?: boolean | number
+    /** The total plus all tax, in minor units. Can exceed total plus taxTotal, since tax that is part of a price rather than itemised counts here but is never shown separately. */
+    totalIncludingTax?: boolean | number
+    /** Received against the order, net of refunds, in minor units. */
     amountPaid?: boolean | number
     amountDue?: boolean | number
-    /** The VAT shown on the order's invoice, in minor units. Zero until an invoice is issued through Basta and when no VAT is shown. */
+    /** Refunded to the buyer, in minor units. Zero until an invoice is issued through Basta. */
+    amountRefunded?: boolean | number
+    /** True when the order's invoice can be paid here by card now: pay it with orderCheckout. */
+    payableOnline?: boolean | number
+    /**
+     * The buyer's current card payment, opened with orderCheckout; null when there is
+     * none. Reading the order after the buyer completes the payment also confirms it,
+     * so status may move to PAID here first.
+     */
+    checkout?: CheckoutGenqlSelection
+    /** The VAT itemised on the order, in minor units. Zero when none is shown, and before the tax is computed when no invoice stands. Once an invoice is issued it shows the same figure. */
     taxTotal?: boolean | number
-    /** The VAT shown on the order's invoice, one entry per rate. Empty when none is shown. */
+    /** The VAT itemised on the order, one entry per rate. Empty when none is shown. Once an invoice is issued it shows the same bands. */
     taxBands?: InvoiceTaxBandGenqlSelection
+    /** The buyer's premium on the order's invoice as printed, in minor units: part of the fees. A premium on a margin scheme lot includes its VAT. Null until an invoice is issued through Basta, and for some invoices issued before this figure was available. */
+    buyersPremiumTotal?: boolean | number
     /** YYYY-MM-DD the order asks to be paid by. */
     dueAt?: boolean | number
     /** INV-0042: the order's invoice number once the house has issued one. */
@@ -4756,6 +5335,25 @@ export interface OrderGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** A charge the house added to the order as a whole, which belongs to no lot. */
+export interface OrderChargeGenqlSelection{
+    /** What the charge is called on the invoice, for example Additional charges. */
+    description?: boolean | number
+    /** The sum of its fees, in minor units. */
+    amount?: boolean | number
+    /** What makes up the charge. */
+    fees?: OrderLineFeeGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface OrderCheckoutInput {orderId: Scalars['ID'],
+/** Where the buyer lands once the payment completes: an https address on this auction house's site. The payment's id is added as the checkout query parameter. */
+returnUrl: Scalars['String'],
+/** Keep the card for future payments. */
+saveCard?: (Scalars['Boolean'] | null)}
 
 export interface OrderConnectionGenqlSelection{
     edges?: OrderEdgeGenqlSelection
@@ -4777,8 +5375,10 @@ export interface OrderLineGenqlSelection{
     /** Hammer price in minor units. */
     hammer?: boolean | number
     fees?: OrderLineFeeGenqlSelection
-    /** Hammer plus fees. */
+    /** Hammer plus fees, before tax. */
     total?: boolean | number
+    /** The VAT itemised on this line's hammer and fees, in minor units. Zero when none is shown. */
+    taxTotal?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -4937,7 +5537,12 @@ export interface QueryGenqlSelection{
     consignorFollowerCount?: { __args: {accountId: Scalars['String'], consignorId: Scalars['ID']} }
     /** Get current server time. */
     serverTime?: ServerTimeGenqlSelection
-    /** This method is only available to basta users and front ends written by Basta */
+    /**
+     * @deprecated Pay with orderCheckout; this remains for auction houses still invoicing through their payment provider and is removed once every house issues invoices on Basta.
+     * This method is only available to basta users and front ends written by Basta.
+     * An order whose invoice can be paid on Basta (Order.payableOnline) is paid with
+     * orderCheckout instead.
+     */
     paymentSession?: (PaymentSessionGenqlSelection & { __args?: {input?: (PaymentSessionInput | null)} })
     /**
      * Search across different node types in the graph (items and sales).
@@ -5037,6 +5642,28 @@ export interface RangeRuleGenqlSelection{
     lowRange?: boolean | number
     /** Step of the rule */
     step?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Input for removing a saved card. */
+export interface RemovePaymentMethodInput {
+/** The card's id, as returned in `Card.id`. The payment provider's id for a card just saved through `createPaymentProviderSession` is accepted as well. */
+paymentMethodId: Scalars['String']}
+
+
+/** The result of removing a saved card. */
+export interface RemovePaymentMethodPayloadGenqlSelection{
+    /** The id of the card that was removed, as given in the input. */
+    removedPaymentMethodId?: boolean | number
+    /** The logged-in user's remaining saved cards, the default first. */
+    paymentMethods?: PaymentMethodGenqlSelection
+    /**
+     * The default card after the removal. Null when there is none; when exactly one usable
+     * card remains it becomes the default.
+     */
+    defaultPaymentMethod?: PaymentMethodGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -5439,7 +6066,7 @@ export interface ServerTimeGenqlSelection{
 
 /** Input for setting default payment method. */
 export interface SetDefaultPaymentMethodInput {
-/** Payment method identifier. */
+/** The card's id, as returned in `Card.id`. The payment provider's id for a card just saved through `createPaymentProviderSession` is accepted as well. */
 paymentMethodId: Scalars['String']}
 
 export interface SignConsignmentContractInput {
@@ -5539,6 +6166,8 @@ export interface StaffProfileGenqlSelection{
     attributes?: boolean | number
     /** Public JSON Schema for attributes (private properties removed). */
     effectiveSchema?: boolean | number
+    /** Biography of the staff member as sanitised rich-text HTML. Null when not set. */
+    biography?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -5553,6 +6182,28 @@ export interface StaffProfileConnectionGenqlSelection{
 export interface StaffProfileEdgeGenqlSelection{
     cursor?: boolean | number
     node?: StaffProfileGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A payment the page completes with Stripe's embedded checkout. */
+export interface StripeCheckoutGenqlSelection{
+    id?: boolean | number
+    status?: boolean | number
+    /** UTC RFC3339. The payment stops being accepted after this. */
+    expiresAt?: boolean | number
+    /** The order as it stands now. */
+    order?: OrderGenqlSelection
+    /** Publishable key to initialise Stripe.js with. Set only while status is OPEN. */
+    publishableKey?: boolean | number
+    /** The Stripe account to initialise Stripe.js for, when the payment is made on the auction house's own Stripe account. Set only while status is OPEN; null when Stripe.js needs no account. */
+    stripeAccountId?: boolean | number
+    /**
+     * Secret that mounts this payment in Stripe's embedded checkout. Set only while
+     * status is OPEN. Valid only for this payment; do not store or log it.
+     */
+    clientSecret?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -5589,13 +6240,25 @@ export interface StripePaymentProviderSessionGenqlSelection{
 
 export interface SubmitValuationRequestInput {accountId: Scalars['ID'],
 /** A UUID the client generates once per form. Resubmitting with the same id returns the first result. */
-requestId: Scalars['ID'],name: Scalars['String'],email: Scalars['String'],phone?: (Scalars['String'] | null),
+requestId: Scalars['ID'],
+/** Full name, 1 to 200 characters. Ignored when firstName and lastName are given. */
+name?: (Scalars['String'] | null),
+/** 1 to 100 characters. Required, with lastName, unless name is given. */
+firstName?: (Scalars['String'] | null),
+/** 1 to 100 characters. Required, with firstName, unless name is given. */
+lastName?: (Scalars['String'] | null),email: Scalars['String'],phone?: (Scalars['String'] | null),
+/** At most 20 characters. Blank is the same as none. */
+postCode?: (Scalars['String'] | null),
+/** One of ValuationForm.sources. Blank is the same as none. */
+sourceId?: (Scalars['ID'] | null),
 /** The items to value, 1 to ValuationForm.maxItemCount, in display order. */
 items: SubmitValuationRequestItemInput[]}
 
 
 /** One item in a valuation request. */
 export interface SubmitValuationRequestItemInput {
+/** Short name for the item, 1 to 200 characters. Optional for now, but send it whenever the submitter gives one. */
+title?: (Scalars['String'] | null),
 /** One of ValuationForm.itemTypes. Required when the form lists any item type. */
 itemTypeId?: (Scalars['ID'] | null),
 /** Values for the item type's fields, conforming to its schema. */
@@ -5660,6 +6323,25 @@ export interface TagGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** A UK bank account. */
+export interface UkBankAccountGenqlSelection{
+    /** 8-digit account number. */
+    accountNumber?: boolean | number
+    /** 6-digit sort code. */
+    sortCode?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A UK bank account. */
+export interface UkBankAccountInput {
+/** 8-digit account number. */
+accountNumber: Scalars['String'],
+/** 6-digit sort code. */
+sortCode: Scalars['String']}
 
 
 /** Input for updating one of the logged-in user's phone numbers. */
@@ -5837,6 +6519,11 @@ export interface ValuationFormGenqlSelection{
     maxItemCount?: boolean | number
     /** The house's top-level item types, in the house's order. May be empty. */
     itemTypes?: ValuationItemTypeGenqlSelection
+    /**
+     * Where a submitter may say they heard of the house, sorted by name, for sourceId. Ask
+     * only when nobody is logged in. May be empty.
+     */
+    sources?: ValuationSourceGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -5859,6 +6546,15 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     uploadUrl?: boolean | number
     /** Headers the PUT must send. */
     headers?: HttpHeaderGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A way a submitter may have heard of the auction house. */
+export interface ValuationSourceGenqlSelection{
+    id?: boolean | number
+    name?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -5916,6 +6612,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isAppointmentEdge = (obj?: { __typename?: any } | null): obj is AppointmentEdge => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAppointmentEdge"')
       return AppointmentEdge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const BankAccount_possibleTypes: string[] = ['UkBankAccount','IbanBankAccount']
+    export const isBankAccount = (obj?: { __typename?: any } | null): obj is BankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isBankAccount"')
+      return BankAccount_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -6024,6 +6728,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     
 
 
+    const Checkout_possibleTypes: string[] = ['StripeCheckout']
+    export const isCheckout = (obj?: { __typename?: any } | null): obj is Checkout => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isCheckout"')
+      return Checkout_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const ConditionReport_possibleTypes: string[] = ['ConditionReport']
     export const isConditionReport = (obj?: { __typename?: any } | null): obj is ConditionReport => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isConditionReport"')
@@ -6044,6 +6756,30 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isConsignor = (obj?: { __typename?: any } | null): obj is Consignor => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isConsignor"')
       return Consignor_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ConsignorPostsaleAdvice_possibleTypes: string[] = ['ConsignorPostsaleAdvice']
+    export const isConsignorPostsaleAdvice = (obj?: { __typename?: any } | null): obj is ConsignorPostsaleAdvice => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isConsignorPostsaleAdvice"')
+      return ConsignorPostsaleAdvice_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ConsignorPostsaleAdviceConnection_possibleTypes: string[] = ['ConsignorPostsaleAdviceConnection']
+    export const isConsignorPostsaleAdviceConnection = (obj?: { __typename?: any } | null): obj is ConsignorPostsaleAdviceConnection => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isConsignorPostsaleAdviceConnection"')
+      return ConsignorPostsaleAdviceConnection_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ConsignorPostsaleAdviceEdge_possibleTypes: string[] = ['ConsignorPostsaleAdviceEdge']
+    export const isConsignorPostsaleAdviceEdge = (obj?: { __typename?: any } | null): obj is ConsignorPostsaleAdviceEdge => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isConsignorPostsaleAdviceEdge"')
+      return ConsignorPostsaleAdviceEdge_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -6360,6 +7096,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     
 
 
+    const HammerVAT_possibleTypes: string[] = ['HammerVAT']
+    export const isHammerVAT = (obj?: { __typename?: any } | null): obj is HammerVAT => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isHammerVAT"')
+      return HammerVAT_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const HighlightedItemConnection_possibleTypes: string[] = ['HighlightedItemConnection']
     export const isHighlightedItemConnection = (obj?: { __typename?: any } | null): obj is HighlightedItemConnection => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isHighlightedItemConnection"')
@@ -6380,6 +7124,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isHttpHeader = (obj?: { __typename?: any } | null): obj is HttpHeader => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isHttpHeader"')
       return HttpHeader_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const IbanBankAccount_possibleTypes: string[] = ['IbanBankAccount']
+    export const isIbanBankAccount = (obj?: { __typename?: any } | null): obj is IbanBankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isIbanBankAccount"')
+      return IbanBankAccount_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -6492,6 +7244,22 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isItemPackaging = (obj?: { __typename?: any } | null): obj is ItemPackaging => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isItemPackaging"')
       return ItemPackaging_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemRequirement_possibleTypes: string[] = ['ItemRequirement']
+    export const isItemRequirement = (obj?: { __typename?: any } | null): obj is ItemRequirement => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirement"')
+      return ItemRequirement_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemRequirementValue_possibleTypes: string[] = ['ItemRequirementValue']
+    export const isItemRequirementValue = (obj?: { __typename?: any } | null): obj is ItemRequirementValue => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirementValue"')
+      return ItemRequirementValue_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -6632,6 +7400,38 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     
 
 
+    const MyValuationRequest_possibleTypes: string[] = ['MyValuationRequest']
+    export const isMyValuationRequest = (obj?: { __typename?: any } | null): obj is MyValuationRequest => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isMyValuationRequest"')
+      return MyValuationRequest_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const MyValuationRequestConnection_possibleTypes: string[] = ['MyValuationRequestConnection']
+    export const isMyValuationRequestConnection = (obj?: { __typename?: any } | null): obj is MyValuationRequestConnection => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isMyValuationRequestConnection"')
+      return MyValuationRequestConnection_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const MyValuationRequestEdge_possibleTypes: string[] = ['MyValuationRequestEdge']
+    export const isMyValuationRequestEdge = (obj?: { __typename?: any } | null): obj is MyValuationRequestEdge => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isMyValuationRequestEdge"')
+      return MyValuationRequestEdge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const MyValuationRequestItem_possibleTypes: string[] = ['MyValuationRequestItem']
+    export const isMyValuationRequestItem = (obj?: { __typename?: any } | null): obj is MyValuationRequestItem => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isMyValuationRequestItem"')
+      return MyValuationRequestItem_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const Node_possibleTypes: string[] = ['Department','DutchSale','FeeRule','Item','Metafield','Sale','StaffProfile','UserBid']
     export const isNode = (obj?: { __typename?: any } | null): obj is Node => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isNode"')
@@ -6684,6 +7484,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isOrder = (obj?: { __typename?: any } | null): obj is Order => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isOrder"')
       return Order_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const OrderCharge_possibleTypes: string[] = ['OrderCharge']
+    export const isOrderCharge = (obj?: { __typename?: any } | null): obj is OrderCharge => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isOrderCharge"')
+      return OrderCharge_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -6804,6 +7612,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isRangeRule = (obj?: { __typename?: any } | null): obj is RangeRule => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isRangeRule"')
       return RangeRule_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const RemovePaymentMethodPayload_possibleTypes: string[] = ['RemovePaymentMethodPayload']
+    export const isRemovePaymentMethodPayload = (obj?: { __typename?: any } | null): obj is RemovePaymentMethodPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isRemovePaymentMethodPayload"')
+      return RemovePaymentMethodPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -7016,6 +7832,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     
 
 
+    const StripeCheckout_possibleTypes: string[] = ['StripeCheckout']
+    export const isStripeCheckout = (obj?: { __typename?: any } | null): obj is StripeCheckout => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isStripeCheckout"')
+      return StripeCheckout_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const StripeIdentityVerificationSession_possibleTypes: string[] = ['StripeIdentityVerificationSession']
     export const isStripeIdentityVerificationSession = (obj?: { __typename?: any } | null): obj is StripeIdentityVerificationSession => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isStripeIdentityVerificationSession"')
@@ -7052,6 +7876,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     export const isTag = (obj?: { __typename?: any } | null): obj is Tag => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isTag"')
       return Tag_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const UkBankAccount_possibleTypes: string[] = ['UkBankAccount']
+    export const isUkBankAccount = (obj?: { __typename?: any } | null): obj is UkBankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isUkBankAccount"')
+      return UkBankAccount_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -7159,6 +7991,14 @@ export interface ValuationPhotoUploadUrlGenqlSelection{
     }
     
 
+
+    const ValuationSource_possibleTypes: string[] = ['ValuationSource']
+    export const isValuationSource = (obj?: { __typename?: any } | null): obj is ValuationSource => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isValuationSource"')
+      return ValuationSource_possibleTypes.includes(obj.__typename)
+    }
+    
+
 export const enumAddressType = {
    BILLING: 'BILLING' as const,
    SHIPPING: 'SHIPPING' as const,
@@ -7221,6 +8061,14 @@ export const enumBidType = {
    NORMAL: 'NORMAL' as const,
    MAX: 'MAX' as const,
    OFFER: 'OFFER' as const
+}
+
+export const enumCheckoutStatus = {
+   OPEN: 'OPEN' as const,
+   PROCESSING: 'PROCESSING' as const,
+   PAID: 'PAID' as const,
+   EXPIRED: 'EXPIRED' as const,
+   FAILED: 'FAILED' as const
 }
 
 export const enumClosingMethod = {
@@ -7522,6 +8370,12 @@ export const enumFeeRuleType = {
    NOT_SET: 'NOT_SET' as const,
    PERCENTAGE: 'PERCENTAGE' as const,
    AMOUNT: 'AMOUNT' as const
+}
+
+export const enumHammerVatKind = {
+   NONE: 'NONE' as const,
+   STANDARD: 'STANDARD' as const,
+   IMPORT: 'IMPORT' as const
 }
 
 export const enumIdType = {
@@ -7848,6 +8702,12 @@ export const enumSpecificationType = {
    FASHION: 'FASHION' as const,
    OTHER: 'OTHER' as const,
    CLIENT_PACKAGE: 'CLIENT_PACKAGE' as const
+}
+
+export const enumValuationRequestStatus = {
+   NEW: 'NEW' as const,
+   IN_PROGRESS: 'IN_PROGRESS' as const,
+   CLOSED: 'CLOSED' as const
 }
 
 export const enumWeekday = {

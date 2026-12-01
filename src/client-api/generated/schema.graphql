@@ -76,6 +76,11 @@ type Account {
     """Only staff in this department."""
     departmentId: ID
   ): StaffProfileConnection!
+
+  """
+  The account's active sites, oldest first. Empty when the account has none.
+  """
+  sites: [Site!]!
 }
 
 enum AddressType {
@@ -218,32 +223,60 @@ enum AppointmentType {
   VALUATION
 }
 
+"""A payout bank account: a UK account or an IBAN."""
+union BankAccount = UkBankAccount | IbanBankAccount
+
+"""A payout bank account to set. Set exactly one field."""
+input BankAccountInput {
+  """A UK account number and sort code."""
+  uk: UkBankAccountInput
+
+  """An account named by its IBAN."""
+  iban: IbanBankAccountInput
+}
+
 """A consignor's payout bank account."""
 type BankDetails {
   """Account holder name."""
   accountName: String!
 
-  """8-digit account number."""
-  accountNumber: String!
+  """The account: a UK account number and sort code, or an IBAN."""
+  account: BankAccount!
 
-  """6-digit sort code."""
-  sortCode: String!
-
-  """ISO 3166-1 alpha-2 country of the account (e.g. "GB")."""
+  """
+  ISO 3166-1 alpha-2 country of the account: "GB" for a UK account, the IBAN's first two
+  letters for an IBAN.
+  """
   country: String!
+
+  """8-digit account number of a UK account; null for an IBAN."""
+  accountNumber: String @deprecated(reason: "Use account.")
+
+  """6-digit sort code of a UK account; null for an IBAN."""
+  sortCode: String @deprecated(reason: "Use account.")
 }
 
 """
-Payout bank details to set. Name/account/sort are required and replace the stored
-set. Shape is validated server-side (8-digit account number, 6-digit sort code).
+Payout bank details to set; they replace the stored set. Send `account`, or the deprecated
+`accountNumber` and `sortCode` for a UK account, never both. The shape is validated
+server-side.
 """
 input BankDetailsInput {
+  """Account holder name. At most 255 characters."""
   accountName: String!
-  accountNumber: String!
-  sortCode: String!
+
+  """The account: a UK account number and sort code, or an IBAN."""
+  account: BankAccountInput
+
+  """8-digit account number of a UK account."""
+  accountNumber: String
+
+  """6-digit sort code of a UK account."""
+  sortCode: String
 
   """
-  ISO 3166-1 alpha-2 country. Optional; defaults to "GB". Only GB is supported for now.
+  ISO 3166-1 alpha-2 country. Optional; when sent it must match the account: "GB" for a UK
+  account, the IBAN's first two letters for an IBAN.
   """
   country: String
 }
@@ -519,7 +552,9 @@ input CancelAppointmentInput {
 
 """Card payment method"""
 type Card {
-  """Unique card id"""
+  """
+  Unique card id. Pass it to `setDefaultPaymentMethod` and `removePaymentMethod`. A card saved moments ago may first be listed with the payment provider's id for it; both ids are accepted.
+  """
   id: String!
 
   """Card brand, e.g. Visa, Mastercard, Amex"""
@@ -533,6 +568,36 @@ type Card {
 
   """Last 4 digits of card number"""
   last4: String!
+
+  """True for the card that payments and bid checks use by default."""
+  isDefault: Boolean!
+}
+
+"""
+A card payment for an order's invoice, opened with orderCheckout. The concrete type
+says which provider's embedded checkout the page mounts; more providers will join
+this union.
+"""
+union Checkout = StripeCheckout
+
+"""Where a card payment opened with orderCheckout stands."""
+enum CheckoutStatus {
+  """Ready to be paid."""
+  OPEN
+
+  """
+  The payment is being prepared, or is being confirmed. Read the order again shortly.
+  """
+  PROCESSING
+  PAID
+
+  """Closed unpaid. Open a new payment with orderCheckout."""
+  EXPIRED
+
+  """
+  The payment could not be opened or failed. Open a new one with orderCheckout.
+  """
+  FAILED
 }
 
 """
@@ -607,6 +672,42 @@ type Consignor {
 
   """The consignor's username. Null when not set."""
   username: String
+}
+
+"""
+A post-sale advice: the letter giving the result of each of a consignor's items in a sale:
+its hammer price, its private treaty price, or Unsold.
+"""
+type ConsignorPostsaleAdvice {
+  id: ID!
+  saleId: String!
+
+  """Title of the sale. Null when the sale has no title."""
+  saleTitle: String
+
+  """
+  The live date of a live sale, else the closing date, else the open date (RFC3339). Null
+  when none is set or the sale is not visible.
+  """
+  saleDate: String
+
+  """When the advice was emailed (RFC3339)."""
+  sentAt: String!
+
+  """A short-lived link to download the advice document."""
+  download: DocumentDownload
+}
+
+"""Pass pageInfo.endCursor as after to get the next page."""
+type ConsignorPostsaleAdviceConnection {
+  edges: [ConsignorPostsaleAdviceEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ConsignorPostsaleAdviceEdge {
+  """Pass as after to get the advices that follow this one."""
+  cursor: String!
+  node: ConsignorPostsaleAdvice!
 }
 
 """A pre-sale advice: the letter listing a consignor's items in a sale."""
@@ -1407,8 +1508,8 @@ type FacetStats {
 type FacetValue {
   """
   The value to filter by (pass it back in filterBy). Usually human-readable
-  (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — e.g. the
-  departmentIds facet's value is a department id.
+  (e.g. "OPEN", "EUR"), but for some facets it is an opaque id — the
+  departmentIds and saleGenreId facets' values are department and genre ids.
   """
   value: String!
 
@@ -1420,8 +1521,8 @@ type FacetValue {
 
   """
   A friendly value to render to clients. Equals value for most facets; it
-  differs only when value is an opaque id (e.g. the departmentIds facet resolves
-  each id to its department name). Render this, filter by value.
+  differs only when value is an opaque id (the departmentIds and saleGenreId
+  facets resolve each id to its department or genre name). Render this, filter by value.
   """
   label: String
 }
@@ -1536,6 +1637,33 @@ type GetUserBidsInput {
   after: String
 }
 
+"""
+Whether VAT is added to this lot's hammer price and the symbol to show beside it.
+"""
+type HammerVAT {
+  """The kind of VAT added to the hammer price."""
+  kind: HammerVATKind!
+
+  """
+  Symbol to show beside the lot. Null when kind is NONE or the house shows no symbol for it.
+  """
+  glyph: String
+}
+
+"""The kind of VAT added to a lot's hammer price."""
+enum HammerVATKind {
+  """
+  No VAT is added to the hammer: margin scheme, exempt, out of scope, zero-rated or the house charges no VAT.
+  """
+  NONE
+
+  """Standard-rate VAT is added to the hammer."""
+  STANDARD
+
+  """Import VAT is added to the hammer."""
+  IMPORT
+}
+
 """A connection wrapper for highlighted items."""
 type HighlightedItemConnection {
   """The list of highlighted item edges."""
@@ -1557,6 +1685,27 @@ type HighlightedItemEdge {
 type HttpHeader {
   key: String!
   value: String!
+}
+
+"""A bank account named by its IBAN."""
+type IbanBankAccount {
+  """The IBAN, without spaces and in capitals."""
+  iban: String!
+
+  """The BIC (SWIFT code) in capitals; null when none was given."""
+  bic: String
+}
+
+"""A bank account named by its IBAN."""
+input IbanBankAccountInput {
+  """
+  The IBAN. Spaces are ignored and letters may be any case. The country, length and check
+  digits are validated.
+  """
+  iban: String!
+
+  """Optional BIC (SWIFT code), 8 or 11 characters."""
+  bic: String
 }
 
 enum IdType {
@@ -1637,7 +1786,7 @@ type Invoice {
   download: DocumentDownload
 }
 
-"""The VAT shown on an invoice at one rate."""
+"""The VAT shown at one rate."""
 type InvoiceTaxBand {
   """As printed, for example Standard rate."""
   name: String!
@@ -1828,6 +1977,12 @@ type Item implements Node {
   """
   buyerPremiums: [BuyerPremium!]!
 
+  """
+  VAT added to this lot's hammer price today, and the symbol to show beside the lot.
+  Null only when the lot's VAT treatment could not be determined; see errors.
+  """
+  hammerVAT: HammerVAT
+
   """Whether the item is hidden from public view."""
   hidden: Boolean!
 
@@ -1893,8 +2048,20 @@ type Item implements Node {
   """
   sectionMarkers: [SectionMarker!]!
 
-  """CITES licence number for this item, when subject to CITES regulations."""
+  """
+  CITES licence number for this item, when subject to CITES regulations. Once the item has
+  closed, this is the number it had when it closed.
+  """
   citesLicenceNumber: String
+
+  """
+  The auction house's public requirements for this item, such as a licence or a notice for
+  bidders, in alphabetical order of the house's names for them, with ARR last when it applies.
+  While the item is open they follow the underlying item. When it closes, which requirements
+  apply and their values are kept; symbols, texts and labels follow the house's current settings.
+  Null with an error when they cannot be read.
+  """
+  requirements: [ItemRequirement!]
 
   """
   Creators (makers/artists) of this item, by name. Empty when none are recorded.
@@ -2025,6 +2192,36 @@ type ItemPackaging {
 
   """When the packaging was last modified (RFC3339)"""
   modified: String!
+}
+
+"""
+A requirement the auction house has marked an item with, shown to bidders.
+"""
+type ItemRequirement {
+  """
+  Symbol the house shows next to items with this requirement. Null when none is set.
+  """
+  glyph: String
+
+  """
+  The house's text for bidders about this requirement. Null when none is set.
+  """
+  text: String
+
+  """
+  The values the house filled in for this item, in the house's order. A value not filled in
+  is an empty string.
+  """
+  values: [ItemRequirementValue!]!
+}
+
+"""One value of an item requirement, such as a licence number."""
+type ItemRequirementValue {
+  """What the value is, as the house labels it."""
+  label: String!
+
+  """The value for this item; an empty string when not filled in."""
+  value: String!
 }
 
 """Result of an item after it has been sold or passed by the auctioneer."""
@@ -2356,8 +2553,10 @@ type Me {
   """Notification settings for the logged in user."""
   notificationSettings: UserNotificationSettings!
 
-  """Latest items that user has placed a bid on."""
-  latestItemBids(first: Int): ItemsConnection!
+  """
+  Items the logged-in user has bid on, most recent bid first. `first` accepts 1 to 50.
+  """
+  latestItemBids(first: Int = 10, after: String): ItemsConnection!
 
   """Primary Billing address"""
   billingAddress: MailingAddress! @deprecated(reason: "use addresses")
@@ -2371,8 +2570,16 @@ type Me {
   """Phones"""
   phoneAddresses: [PhoneAddress!]!
 
-  """Default payment method"""
+  """
+  Default payment method. `paymentMethods` lists all of the user's saved cards.
+  """
   defaultPaymentMethod: PaymentMethod
+
+  """
+  The logged-in user's saved cards for this account, the default first. Expired cards
+  are included so they can be removed; check the expiry before relying on one.
+  """
+  paymentMethods: [PaymentMethod!]!
 
   """True if the logged-in user is blocked from participating in sales."""
   blocked: Boolean!
@@ -2391,6 +2598,12 @@ type Me {
   latest sent revision of each, most recently sent first. Empty when not logged in.
   """
   presaleAdvices(first: Int = 20, after: String): ConsignorPresaleAdviceConnection!
+
+  """
+  Post-sale advices the auction house has emailed to the logged-in user as a consignor: the
+  latest sent revision of each, most recently sent first. Empty when not logged in.
+  """
+  postsaleAdvices(first: Int = 20, after: String): ConsignorPostsaleAdviceConnection!
 
   """
   The logged-in user's appointments at this auction house, most recently requested first. With
@@ -2414,6 +2627,13 @@ type Me {
 
   """One of the logged-in user's orders. Null when there is no such order."""
   order(id: ID!): Order
+
+  """
+  The logged-in user's valuation requests at this auction house, newest first. Only requests
+  sent while logged in to this house appear. Empty when not logged in. Page with
+  pageInfo.endCursor as after; at most 20 per page.
+  """
+  valuationRequests(first: Int = 10, after: String): MyValuationRequestConnection!
 }
 
 """Measurement unit enum"""
@@ -2548,8 +2768,8 @@ type Mutation {
   updateUser(input: UpdateUserInput!): Me!
 
   """
-  Set the logged-in user's payout bank details. All three fields are required and
-  replace the stored set.
+  Set the logged-in user's payout bank details, replacing the stored set. See
+  BankDetailsInput.
   """
   updateMyBankDetails(input: BankDetailsInput!): BankDetails!
 
@@ -2570,6 +2790,30 @@ type Mutation {
 
   """Set default payment method"""
   setDefaultPaymentMethod(input: SetDefaultPaymentMethodInput!): PaymentMethod!
+
+  """
+  Remove one of the logged-in user's saved cards. A removed card cannot be restored;
+  add it again to use it. Removing a card that is already removed succeeds.
+  Errors with NOT_FOUND when the id is not one of the user's cards.
+  """
+  removePaymentMethod(input: RemovePaymentMethodInput!): RemovePaymentMethodPayload!
+
+  """
+  Open the card payment for one of the logged-in user's orders, when its invoice
+  can be paid here (Order.payableOnline). The page pays inside itself: it mounts
+  the provider's embedded checkout with the returned values, and the buyer is
+  not sent to another site. The concrete type says which provider's checkout to
+  mount. Its credentials are set only while status is OPEN: PROCESSING means a
+  payment is still being opened or is settling, so read the order's checkout again
+  shortly; PAID means nothing is left to pay. Calling it again while the payment
+  is open returns the same session; once it has expired, a new one is opened.
+  When the buyer completes the payment the provider sends them to returnUrl.
+  The error's extensions.code is 412 when the invoice is already paid or cannot
+  be paid here, 400 when returnUrl is not an https address on this auction
+  house's site, 404 when the order is not the user's, and 500 when the payment
+  could not be opened; try again. extensions.details says which.
+  """
+  orderCheckout(input: OrderCheckoutInput!): Checkout!
 
   """
   Submit an offer on an item as the authenticated buyer. The buyer identity is
@@ -2657,6 +2901,45 @@ type Mutation {
   request instead of making a new one.
   """
   requestConditionReport(input: RequestConditionReportInput!): RequestConditionReportPayload!
+}
+
+"""A valuation request the logged-in user sent."""
+type MyValuationRequest {
+  id: ID!
+
+  """Short reference to quote when contacting the house."""
+  reference: String!
+
+  """When the request was received (RFC3339)."""
+  submittedAt: String!
+  status: ValuationRequestStatus!
+
+  """The items in the request, in display order."""
+  items: [MyValuationRequestItem!]!
+}
+
+type MyValuationRequestConnection {
+  edges: [MyValuationRequestEdge!]!
+  pageInfo: PageInfo!
+}
+
+type MyValuationRequestEdge {
+  cursor: String!
+  node: MyValuationRequest!
+}
+
+"""One item in a valuation request the logged-in user sent."""
+type MyValuationRequestItem {
+  """Null for requests sent before items had titles."""
+  title: String
+
+  """
+  The item type's name when the request was sent. Null when none was chosen.
+  """
+  itemTypeName: String
+
+  """The item's first photo. Null when it cannot be loaded."""
+  photoUrl: String
 }
 
 interface Node {
@@ -2795,23 +3078,64 @@ type Order {
   currency: String!
   status: OrderStatus!
   lines: [OrderLine!]!
+
+  """
+  Charges the house added to the order as a whole, which belong to no lot. Empty when there are none.
+  """
+  charges: [OrderCharge!]!
+
+  """
+  The sum of the fees on all the charges, in minor units. Zero when there are none.
+  """
+  chargesTotal: Int!
   billingAddress: MailingAddress
   shippingAddress: MailingAddress
 
-  """Hammer plus fees over all lines, in minor units."""
+  """
+  Hammer plus fees over all lines, plus the charges, in minor units, before any tax.
+  """
   total: Int!
+
+  """
+  The total plus all tax, in minor units. Can exceed total plus taxTotal, since tax that is part of a price rather than itemised counts here but is never shown separately.
+  """
+  totalIncludingTax: Int!
+
+  """Received against the order, net of refunds, in minor units."""
   amountPaid: Int!
   amountDue: Int!
 
   """
-  The VAT shown on the order's invoice, in minor units. Zero until an invoice is issued through Basta and when no VAT is shown.
+  Refunded to the buyer, in minor units. Zero until an invoice is issued through Basta.
+  """
+  amountRefunded: Int!
+
+  """
+  True when the order's invoice can be paid here by card now: pay it with orderCheckout.
+  """
+  payableOnline: Boolean!
+
+  """
+  The buyer's current card payment, opened with orderCheckout; null when there is
+  none. Reading the order after the buyer completes the payment also confirms it,
+  so status may move to PAID here first.
+  """
+  checkout: Checkout
+
+  """
+  The VAT itemised on the order, in minor units. Zero when none is shown, and before the tax is computed when no invoice stands. Once an invoice is issued it shows the same figure.
   """
   taxTotal: Int!
 
   """
-  The VAT shown on the order's invoice, one entry per rate. Empty when none is shown.
+  The VAT itemised on the order, one entry per rate. Empty when none is shown. Once an invoice is issued it shows the same bands.
   """
   taxBands: [InvoiceTaxBand!]!
+
+  """
+  The buyer's premium on the order's invoice as printed, in minor units: part of the fees. A premium on a margin scheme lot includes its VAT. Null until an invoice is issued through Basta, and for some invoices issued before this figure was available.
+  """
+  buyersPremiumTotal: Int
 
   """YYYY-MM-DD the order asks to be paid by."""
   dueAt: String
@@ -2824,6 +3148,34 @@ type Order {
   """
   invoice: Invoice
   created: String!
+}
+
+"""
+A charge the house added to the order as a whole, which belongs to no lot.
+"""
+type OrderCharge {
+  """
+  What the charge is called on the invoice, for example Additional charges.
+  """
+  description: String!
+
+  """The sum of its fees, in minor units."""
+  amount: Int!
+
+  """What makes up the charge."""
+  fees: [OrderLineFee!]!
+}
+
+input OrderCheckoutInput {
+  orderId: ID!
+
+  """
+  Where the buyer lands once the payment completes: an https address on this auction house's site. The payment's id is added as the checkout query parameter.
+  """
+  returnUrl: String!
+
+  """Keep the card for future payments."""
+  saveCard: Boolean = false
 }
 
 type OrderConnection {
@@ -2844,8 +3196,13 @@ type OrderLine {
   hammer: Int!
   fees: [OrderLineFee!]!
 
-  """Hammer plus fees."""
+  """Hammer plus fees, before tax."""
   total: Int!
+
+  """
+  The VAT itemised on this line's hammer and fees, in minor units. Zero when none is shown.
+  """
+  taxTotal: Int!
 }
 
 type OrderLineFee {
@@ -3057,9 +3414,11 @@ type Query {
   serverTime: ServerTime!
 
   """
-  This method is only available to basta users and front ends written by Basta
+  This method is only available to basta users and front ends written by Basta.
+  An order whose invoice can be paid on Basta (Order.payableOnline) is paid with
+  orderCheckout instead.
   """
-  paymentSession(input: PaymentSessionInput): PaymentSession!
+  paymentSession(input: PaymentSessionInput): PaymentSession! @deprecated(reason: "Pay with orderCheckout; this remains for auction houses still invoicing through their payment provider and is removed once every house issues invoices on Basta.")
 
   """
   Search across different node types in the graph (items and sales).
@@ -3170,6 +3529,29 @@ type RangeRule {
 
   """Step of the rule"""
   step: Int!
+}
+
+"""Input for removing a saved card."""
+input RemovePaymentMethodInput {
+  """
+  The card's id, as returned in `Card.id`. The payment provider's id for a card just saved through `createPaymentProviderSession` is accepted as well.
+  """
+  paymentMethodId: String!
+}
+
+"""The result of removing a saved card."""
+type RemovePaymentMethodPayload {
+  """The id of the card that was removed, as given in the input."""
+  removedPaymentMethodId: String!
+
+  """The logged-in user's remaining saved cards, the default first."""
+  paymentMethods: [PaymentMethod!]!
+
+  """
+  The default card after the removal. Null when there is none; when exactly one usable
+  card remains it becomes the default.
+  """
+  defaultPaymentMethod: PaymentMethod
 }
 
 enum RenderMode {
@@ -3695,7 +4077,9 @@ type ServerTime {
 
 """Input for setting default payment method."""
 input SetDefaultPaymentMethodInput {
-  """Payment method identifier."""
+  """
+  The card's id, as returned in `Card.id`. The payment provider's id for a card just saved through `createPaymentProviderSession` is accepted as well.
+  """
   paymentMethodId: String!
 }
 
@@ -3952,6 +4336,11 @@ type StaffProfile implements Node {
 
   """Public JSON Schema for attributes (private properties removed)."""
   effectiveSchema: JSON
+
+  """
+  Biography of the staff member as sanitised rich-text HTML. Null when not set.
+  """
+  biography: String
 }
 
 type StaffProfileConnection {
@@ -3962,6 +4351,34 @@ type StaffProfileConnection {
 type StaffProfileEdge {
   cursor: String!
   node: StaffProfile!
+}
+
+"""A payment the page completes with Stripe's embedded checkout."""
+type StripeCheckout {
+  id: ID!
+  status: CheckoutStatus!
+
+  """UTC RFC3339. The payment stops being accepted after this."""
+  expiresAt: String!
+
+  """The order as it stands now."""
+  order: Order
+
+  """
+  Publishable key to initialise Stripe.js with. Set only while status is OPEN.
+  """
+  publishableKey: String
+
+  """
+  The Stripe account to initialise Stripe.js for, when the payment is made on the auction house's own Stripe account. Set only while status is OPEN; null when Stripe.js needs no account.
+  """
+  stripeAccountId: String
+
+  """
+  Secret that mounts this payment in Stripe's embedded checkout. Set only while
+  status is OPEN. Valid only for this payment; do not store or log it.
+  """
+  clientSecret: String
 }
 
 """
@@ -4000,9 +4417,25 @@ input SubmitValuationRequestInput {
   A UUID the client generates once per form. Resubmitting with the same id returns the first result.
   """
   requestId: ID!
-  name: String!
+
+  """
+  Full name, 1 to 200 characters. Ignored when firstName and lastName are given.
+  """
+  name: String
+
+  """1 to 100 characters. Required, with lastName, unless name is given."""
+  firstName: String
+
+  """1 to 100 characters. Required, with firstName, unless name is given."""
+  lastName: String
   email: String!
   phone: String
+
+  """At most 20 characters. Blank is the same as none."""
+  postCode: String
+
+  """One of ValuationForm.sources. Blank is the same as none."""
+  sourceId: ID
 
   """The items to value, 1 to ValuationForm.maxItemCount, in display order."""
   items: [SubmitValuationRequestItemInput!]!
@@ -4010,6 +4443,11 @@ input SubmitValuationRequestInput {
 
 """One item in a valuation request."""
 input SubmitValuationRequestItemInput {
+  """
+  Short name for the item, 1 to 200 characters. Optional for now, but send it whenever the submitter gives one.
+  """
+  title: String
+
   """
   One of ValuationForm.itemTypes. Required when the form lists any item type.
   """
@@ -4080,6 +4518,24 @@ type Tag {
 
   """Tag name"""
   name: String!
+}
+
+"""A UK bank account."""
+type UkBankAccount {
+  """8-digit account number."""
+  accountNumber: String!
+
+  """6-digit sort code."""
+  sortCode: String!
+}
+
+"""A UK bank account."""
+input UkBankAccountInput {
+  """8-digit account number."""
+  accountNumber: String!
+
+  """6-digit sort code."""
+  sortCode: String!
 }
 
 """Input for updating one of the logged-in user's phone numbers."""
@@ -4265,6 +4721,12 @@ type ValuationForm {
 
   """The house's top-level item types, in the house's order. May be empty."""
   itemTypes: [ValuationItemType!]!
+
+  """
+  Where a submitter may say they heard of the house, sorted by name, for sourceId. Ask
+  only when nobody is logged in. May be empty.
+  """
+  sources: [ValuationSource!]!
 }
 
 """An item type a valuation request can be about."""
@@ -4287,6 +4749,23 @@ type ValuationPhotoUploadUrl {
 
   """Headers the PUT must send."""
   headers: [HttpHeader!]!
+}
+
+enum ValuationRequestStatus {
+  """Received; the house has not started on it."""
+  NEW
+
+  """The house is working on it."""
+  IN_PROGRESS
+
+  """The house has finished with it."""
+  CLOSED
+}
+
+"""A way a submitter may have heard of the auction house."""
+type ValuationSource {
+  id: ID!
+  name: String!
 }
 
 """Day of the week."""
