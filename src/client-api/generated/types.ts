@@ -4,149 +4,155 @@ export default {
         8,
         10,
         11,
-        16,
-        19,
-        24,
-        25,
-        28,
-        33,
-        41,
-        49,
-        55,
+        18,
+        21,
+        26,
+        27,
+        30,
+        36,
+        37,
+        48,
+        56,
         62,
-        66,
-        80,
-        82,
-        83,
-        94,
-        95,
-        96,
-        100,
-        112,
-        115,
-        119,
-        122,
-        124,
-        127,
+        69,
+        73,
+        87,
+        89,
+        90,
+        99,
+        103,
+        106,
+        107,
+        111,
+        123,
+        128,
+        132,
         135,
         137,
-        142,
-        143,
-        146,
-        147,
-        156,
+        140,
+        148,
+        150,
         159,
-        161,
-        168,
-        169,
-        172,
+        160,
+        163,
+        164,
         175,
-        179,
+        178,
+        180,
+        187,
         188,
         191,
-        192,
-        193,
-        194,
-        203,
+        196,
+        200,
+        209,
         212,
         213,
-        217,
-        241,
-        242
+        214,
+        215,
+        224,
+        233,
+        234,
+        238,
+        265,
+        267,
+        268
     ],
     "types": {
         "Account": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "handle": [
-                217
+                238
             ],
             "description": [
-                217
+                238
             ],
             "imageUrl": [
-                217
+                238
             ],
             "links": [
-                123
+                136
             ],
             "bastaBidClient": [
-                28
+                30
             ],
             "conditionReportsRequireLogin": [
-                28
+                30
             ],
             "isUserSubscribed": [
-                28
+                30
             ],
             "paymentDetails": [
-                162
+                181
             ],
             "metafields": [
-                138,
+                151,
                 {
                     "input": [
-                        89
+                        96
                     ]
                 }
             ],
             "metafield": [
-                136,
+                149,
                 {
                     "input": [
-                        88,
+                        95,
                         "GetMetafieldInput!"
                     ]
                 }
             ],
             "departments": [
-                52,
+                59,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "staffProfiles": [
-                215,
+                236,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "departmentId": [
-                        94
+                        103
                     ]
                 }
             ],
+            "sites": [
+                230
+            ],
             "__typename": [
-                217
+                238
             ]
         },
         "AddressType": {},
         "Aggregator": {
             "name": [
-                217
+                238
             ],
             "type": [
-                19
+                21
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Appointment": {
             "id": [
-                94
+                103
             ],
             "type": [
                 11
@@ -155,54 +161,54 @@ export default {
                 10
             ],
             "site": [
-                209
+                230
             ],
             "preferredStart": [
-                217
+                238
             ],
             "preferredEnd": [
-                217
+                238
             ],
             "scheduledStart": [
-                217
+                238
             ],
             "scheduledEnd": [
-                217
+                238
             ],
             "note": [
-                217
+                238
             ],
             "cancelledByHouse": [
-                28
+                30
             ],
             "cancellationReason": [
-                217
+                238
             ],
             "documents": [
                 6
             ],
             "created": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentBookingOptions": {
             "enabled": [
-                28
+                30
             ],
             "sites": [
-                209
+                230
             ],
             "earliestStart": [
-                217
+                238
             ],
             "latestStart": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentConnection": {
@@ -210,10 +216,10 @@ export default {
                 9
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentDocument": {
@@ -221,19 +227,19 @@ export default {
                 8
             ],
             "documentId": [
-                94
+                103
             ],
             "number": [
-                217
+                238
             ],
             "saleId": [
-                94
+                103
             ],
             "itemIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentDocumentInput": {
@@ -241,1958 +247,2108 @@ export default {
                 8
             ],
             "documentId": [
-                94
+                103
             ],
             "itemIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentDocumentType": {},
         "AppointmentEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
                 3
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "AppointmentStatus": {},
         "AppointmentType": {},
-        "BankDetails": {
-            "accountName": [
-                217
+        "BankAccount": {
+            "on_UkBankAccount": [
+                247
             ],
-            "accountNumber": [
-                217
-            ],
-            "sortCode": [
-                217
-            ],
-            "country": [
-                217
+            "on_IbanBankAccount": [
+                104
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "BankAccountInput": {
+            "uk": [
+                248
+            ],
+            "iban": [
+                105
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "BankDetails": {
+            "accountName": [
+                238
+            ],
+            "account": [
+                12
+            ],
+            "country": [
+                238
+            ],
+            "accountNumber": [
+                238
+            ],
+            "sortCode": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "BankDetailsInput": {
             "accountName": [
-                217
+                238
+            ],
+            "account": [
+                13
             ],
             "accountNumber": [
-                217
+                238
             ],
             "sortCode": [
-                217
+                238
             ],
             "country": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BastaLiveStream": {
             "enabled": [
-                28
+                30
             ],
             "channelId": [
-                217
+                238
             ],
             "publicUrl": [
-                217
+                238
             ],
             "isLive": [
-                28
+                30
             ],
             "currentViewers": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Bid": {
             "id": [
-                94
+                103
             ],
             "saleId": [
-                217
+                238
             ],
             "itemId": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "maxAmount": [
-                100
+                111
             ],
             "date": [
-                217
+                238
             ],
             "bidStatus": [
-                24
+                26
             ],
             "bidderIdentifier": [
-                217
+                238
             ],
             "paddle": [
-                157
+                176
             ],
             "reactiveBid": [
-                28
+                30
             ],
             "bidOrigin": [
-                18
+                20
             ],
             "registration": [
-                236
+                260
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidErrorCode": {},
         "BidIncrementTable": {
             "rangeRules": [
-                174
+                193
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidOrigin": {
             "on_OnlineBidOrigin": [
-                150
+                167
             ],
             "on_PaddleBidOrigin": [
-                158
+                177
             ],
             "on_PhoneBidOrigin": [
-                171
+                190
             ],
             "on_Aggregator": [
                 2
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidOriginType": {},
         "BidPlaced": {
             "on_BidPlacedSuccess": [
-                22
+                24
             ],
             "on_MaxBidPlacedSuccess": [
-                133
+                146
             ],
             "on_BidPlacedError": [
-                21
+                23
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidPlacedError": {
             "error": [
-                217
+                238
             ],
             "errorCode": [
-                16
+                18
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidPlacedSuccess": {
             "id": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "date": [
-                217
+                238
             ],
             "bidStatus": [
-                24
+                26
             ],
             "registration": [
-                236
+                260
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidRestrictions": {
             "acceptedRegistrationRequired": [
-                28
+                30
             ],
             "phoneRegistrationOpen": [
-                28
+                30
             ],
             "phoneRegistrationClosesAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidStatus": {},
         "BidType": {},
         "BidderVerificationInput": {
             "successUrl": [
-                217
+                238
             ],
             "cancelUrl": [
-                217
+                238
             ],
             "renderMode": [
-                175
+                196
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BidderVerificationLink": {
             "url": [
-                217
+                238
             ],
             "clientSecret": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Boolean": {},
         "BuyerPremium": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "calculationType": [
-                80
+                87
             ],
             "minimum": [
-                100
+                111
             ],
             "maximum": [
-                100
+                111
             ],
             "bands": [
-                30
+                32
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "BuyerPremiumBand": {
             "lowerLimit": [
-                100
+                111
             ],
             "upperLteLimit": [
-                100
+                111
             ],
             "type": [
-                82
+                89
             ],
             "value": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CancelAppointmentInput": {
             "appointmentId": [
-                94
+                103
             ],
             "reason": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Card": {
             "id": [
-                217
+                238
             ],
             "brand": [
-                217
+                238
             ],
             "expirationMonth": [
-                100
+                111
             ],
             "expirationYear": [
-                100
+                111
             ],
             "last4": [
-                217
+                238
+            ],
+            "isDefault": [
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
+        "Checkout": {
+            "on_StripeCheckout": [
+                239
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "CheckoutStatus": {},
         "ClosingMethod": {},
         "ConditionReport": {
             "text": [
-                122
+                135
             ],
             "images": [
-                99
+                110
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ConsignmentContractSigning": {
             "consignorName": [
-                217
+                238
             ],
             "houseName": [
-                217
+                238
             ],
             "houseLogoUrl": [
-                217
+                238
             ],
             "consignmentReference": [
-                217
+                238
             ],
             "revision": [
-                100
+                111
             ],
             "documentUrl": [
-                217
+                238
             ],
             "documentUrlExpiresAt": [
-                217
+                238
             ],
             "expiresAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Consignor": {
             "userId": [
-                217
+                238
             ],
             "isMain": [
-                28
+                30
             ],
             "username": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "ConsignorPostsaleAdvice": {
+            "id": [
+                103
+            ],
+            "saleId": [
+                238
+            ],
+            "saleTitle": [
+                238
+            ],
+            "saleDate": [
+                238
+            ],
+            "sentAt": [
+                238
+            ],
+            "download": [
+                65
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "ConsignorPostsaleAdviceConnection": {
+            "edges": [
+                43
+            ],
+            "pageInfo": [
+                179
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "ConsignorPostsaleAdviceEdge": {
+            "cursor": [
+                238
+            ],
+            "node": [
+                41
+            ],
+            "__typename": [
+                238
             ]
         },
         "ConsignorPresaleAdvice": {
             "id": [
-                94
+                103
             ],
             "saleId": [
-                217
+                238
             ],
             "saleTitle": [
-                217
+                238
             ],
             "saleDate": [
-                217
+                238
             ],
             "sentAt": [
-                217
+                238
             ],
             "download": [
-                58
+                65
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ConsignorPresaleAdviceConnection": {
             "edges": [
-                39
+                46
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ConsignorPresaleAdviceEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                37
+                44
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CounterOfferInput": {
             "offerId": [
-                94
+                103
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "message": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Country": {},
         "CreatePhoneInput": {
             "phoneNumber": [
-                217
+                238
             ],
             "phoneType": [
-                172
+                191
             ],
             "isPrimary": [
-                28
+                30
             ],
             "label": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreateSaleItemRegistrationInput": {
             "saleId": [
-                217
+                238
             ],
             "itemId": [
-                217
+                238
             ],
             "type": [
-                192
+                213
             ],
             "identifier": [
-                217
+                238
             ],
             "preferredPhoneNumberId": [
-                94
+                103
             ],
             "alternativePhoneNumberIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreateSaleRegistrationInput": {
             "saleId": [
-                217
+                238
             ],
             "type": [
-                192
+                213
             ],
             "identifier": [
-                217
+                238
             ],
             "preferredPhoneNumberId": [
-                94
+                103
             ],
             "alternativePhoneNumberIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreateValuationPhotoUploadUrlInput": {
             "accountId": [
-                94
+                103
             ],
             "contentType": [
-                217
+                238
             ],
             "filename": [
-                217
+                238
             ],
             "size": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Creator": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "slug": [
-                217
+                238
             ],
             "parentId": [
-                94
+                103
             ],
             "parent": [
-                46
+                53
             ],
             "children": [
-                46
+                53
             ],
             "type": [
-                49
+                56
             ],
             "path": [
-                217
+                238
             ],
             "yearFrom": [
-                217
+                238
             ],
             "yearTo": [
-                217
+                238
             ],
             "nationality": [
-                217
+                238
             ],
             "biography": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreatorConnection": {
             "edges": [
-                48
+                55
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreatorEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                46
+                53
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "CreatorType": {},
         "CurrentItem": {
             "item": [
-                103
+                114
             ],
             "cursor": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Department": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "slug": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DepartmentConnection": {
             "edges": [
-                53
+                60
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DepartmentEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                51
+                58
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DirectSell": {
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "source": [
-                55
+                62
             ],
             "timestamp": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DirectSellSource": {},
         "DirectSellsConnection": {
             "edges": [
-                57
+                64
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DirectSellsEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                103
+                114
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DocumentDownload": {
             "url": [
-                217
+                238
             ],
             "expiresAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBid": {
             "id": [
-                94
+                103
             ],
             "amount": [
-                100
+                111
             ],
             "placedAt": [
-                217
+                238
             ],
             "mine": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBidConnection": {
             "edges": [
-                61
+                68
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBidEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                59
+                66
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBidErrorCode": {},
         "DutchBidPlaced": {
             "on_DutchBidPlacedSuccess": [
-                65
+                72
             ],
             "on_DutchBidPlacedError": [
-                64
+                71
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBidPlacedError": {
             "errorCode": [
-                62
+                69
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchBidPlacedSuccess": {
             "id": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "quantityRequested": [
-                100
+                111
             ],
             "quantityAllocated": [
-                100
+                111
             ],
             "placedAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchItemStatus": {},
         "DutchNextDrop": {
             "price": [
-                100
+                111
             ],
             "at": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchPrice": {
             "current": [
-                100
+                111
             ],
             "nextDrop": [
-                67
+                74
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchPriceDrop": {
             "at": [
-                217
+                238
             ],
             "price": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchSale": {
             "id": [
-                94
+                103
             ],
             "accountId": [
-                217
+                238
             ],
             "title": [
-                217
+                238
             ],
             "description": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "status": [
-                193
+                214
             ],
             "dates": [
-                186
+                207
             ],
             "saleFormat": [
-                188
+                209
             ],
             "images": [
-                99
+                110
             ],
             "items": [
-                72,
+                79,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchSaleItem": {
             "id": [
-                94
+                103
             ],
             "saleId": [
-                217
+                238
             ],
             "status": [
-                66
+                73
             ],
             "availableUnits": [
-                100
+                111
             ],
             "unitsRemaining": [
-                100
+                111
             ],
             "totalBids": [
-                100
+                111
             ],
             "openTime": [
-                217
+                238
             ],
             "endTime": [
-                217
+                238
             ],
             "price": [
-                68
+                75
             ],
             "schedule": [
-                74
+                81
             ],
             "title": [
-                217
+                238
             ],
             "subTitle": [
-                217
+                238
             ],
             "conditionReport": [
-                34
+                38
             ],
             "description": [
-                217
+                238
             ],
             "images": [
-                99
+                110
             ],
             "bids": [
-                60,
+                67,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchSaleItemConnection": {
             "edges": [
-                73
+                80
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchSaleItemEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                71
+                78
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "DutchSchedule": {
             "startingAmount": [
-                100
+                111
             ],
             "drops": [
-                69
+                76
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Estimate": {
             "low": [
-                100
+                111
             ],
             "high": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ExternalLiveStream": {
             "url": [
-                217
+                238
             ],
             "type": [
-                127
+                140
             ],
             "created": [
-                217
+                238
             ],
             "updated": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FacetCount": {
             "fieldName": [
-                217
+                238
             ],
             "counts": [
-                79
+                86
             ],
             "stats": [
-                78
+                85
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FacetStats": {
             "avg": [
-                83
+                90
             ],
             "max": [
-                83
+                90
             ],
             "min": [
-                83
+                90
             ],
             "sum": [
-                83
+                90
             ],
             "totalValues": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FacetValue": {
             "value": [
-                217
+                238
             ],
             "count": [
-                100
+                111
             ],
             "highlighted": [
-                217
+                238
             ],
             "label": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FeeCalculationType": {},
         "FeeRule": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "type": [
-                82
+                89
             ],
             "value": [
-                100
+                111
             ],
             "upperLteLimit": [
-                100
+                111
             ],
             "lowerLimit": [
-                100
+                111
             ],
             "calculationType": [
-                80
+                87
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FeeRuleType": {},
         "Float": {},
         "FollowConsignorResult": {
             "consignorId": [
-                94
+                103
             ],
             "following": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FollowedConsignor": {
             "consignorId": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FollowedConsignorsConnection": {
             "edges": [
-                87
+                94
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "FollowedConsignorsEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                85
+                92
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "GetMetafieldInput": {
             "key": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "GetMetafieldsInput": {
             "keys": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "GetUserBidsInput": {
             "userId": [
-                217
+                238
             ],
             "first": [
-                100
+                111
             ],
             "after": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
-        "HighlightedItemConnection": {
-            "edges": [
-                92
+        "HammerVAT": {
+            "kind": [
+                99
+            ],
+            "glyph": [
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "HammerVATKind": {},
+        "HighlightedItemConnection": {
+            "edges": [
+                101
+            ],
+            "__typename": [
+                238
             ]
         },
         "HighlightedItemEdge": {
             "node": [
-                103
+                114
             ],
             "position": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "HttpHeader": {
             "key": [
-                217
+                238
             ],
             "value": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ID": {},
+        "IbanBankAccount": {
+            "iban": [
+                238
+            ],
+            "bic": [
+                238
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "IbanBankAccountInput": {
+            "iban": [
+                238
+            ],
+            "bic": [
+                238
+            ],
+            "__typename": [
+                238
+            ]
+        },
         "IdType": {},
         "IdVerificationState": {},
         "IdVerificationStatus": {
             "verified": [
-                28
+                30
             ],
             "modifiedAt": [
-                217
+                238
             ],
             "status": [
-                96
+                107
             ],
             "failureReason": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "IdentityVerificationSession": {
             "on_StripeIdentityVerificationSession": [
-                218
+                240
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Image": {
             "id": [
-                217
+                238
             ],
             "url": [
-                217
+                238
             ],
             "order": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Int": {},
         "Invoice": {
             "revision": [
-                100
+                111
             ],
             "issuedAt": [
-                217
+                238
             ],
             "dueDate": [
-                217
+                238
             ],
             "download": [
-                58
+                65
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "InvoiceTaxBand": {
             "name": [
-                217
+                238
             ],
             "rateBps": [
-                100
+                111
             ],
             "basisTotal": [
-                100
+                111
             ],
             "taxTotal": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Item": {
             "id": [
-                94
+                103
             ],
             "cursor": [
-                217
+                238
             ],
             "saleId": [
-                217
+                238
             ],
             "accountId": [
-                217
+                238
             ],
             "title": [
-                217
+                238
             ],
             "subTitle": [
-                217
+                238
             ],
             "conditionReport": [
-                34
+                38
             ],
             "description": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "estimates": [
-                75
+                82
             ],
             "currentBid": [
-                100
+                111
             ],
             "bidStatus": [
-                24
+                26
             ],
             "totalBids": [
-                100
+                111
             ],
             "bids": [
-                15,
+                17,
                 {
                     "collapseSequentialUserBids": [
-                        28
+                        30
                     ]
                 }
             ],
             "userBids": [
-                15
+                17
             ],
             "reserveMet": [
-                28
+                30
             ],
             "reserveStatus": [
-                179
+                200
             ],
             "nextAsks": [
-                100,
+                111,
                 {
                     "iterations": [
-                        100
+                        111
                     ]
                 }
             ],
             "incrementTable": [
-                17
+                19
             ],
             "itemDates": [
-                105
+                116
             ],
             "dates": [
-                105
+                116
             ],
             "status": [
-                119
+                132
             ],
             "itemResult": [
-                115
+                128
             ],
             "startingBid": [
-                100
+                111
             ],
             "images": [
-                99
-            ],
-            "slug": [
-                217
-            ],
-            "slugFullPath": [
-                217
-            ],
-            "itemNumber": [
-                100
-            ],
-            "displayNumber": [
-                217
-            ],
-            "highlight": [
-                107
-            ],
-            "notifications": [
                 110
             ],
+            "slug": [
+                238
+            ],
+            "slugFullPath": [
+                238
+            ],
+            "itemNumber": [
+                111
+            ],
+            "displayNumber": [
+                238
+            ],
+            "highlight": [
+                118
+            ],
+            "notifications": [
+                121
+            ],
             "isUserSubscribed": [
-                28
+                30
             ],
             "subscriberCount": [
-                100
+                111
             ],
             "allowedBidTypes": [
-                25
+                27
             ],
             "specifications": [
-                118
+                131
             ],
             "specificationsV2": [
-                118
+                131
             ],
             "packaging": [
-                114
+                125
             ],
             "prevItem": [
-                103,
+                114,
                 {
                     "sortBy": [
-                        112
+                        123
                     ]
                 }
             ],
             "nextItem": [
-                103,
+                114,
                 {
                     "sortBy": [
-                        112
+                        123
                     ]
                 }
             ],
             "externalId": [
-                217
+                238
             ],
             "location": [
-                217
+                238
             ],
             "closingTimeCountdown": [
-                100
+                111
             ],
             "metafields": [
-                138,
+                151,
                 {
                     "input": [
-                        89
+                        96
                     ]
                 }
             ],
             "metafield": [
-                136,
+                149,
                 {
                     "input": [
-                        88,
+                        95,
                         "GetMetafieldInput!"
                     ]
                 }
             ],
             "userItemRegistrations": [
-                231
+                255
             ],
             "feeRules": [
-                81
+                88
             ],
             "buyerPremiums": [
-                29
+                31
+            ],
+            "hammerVAT": [
+                98
             ],
             "hidden": [
-                28
+                30
             ],
             "schema": [
-                116
+                129
             ],
             "tags": [
-                224
+                246
             ],
             "offers": [
-                148,
+                165,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "status": [
-                        147
+                        164
                     ]
                 }
             ],
             "offerEnabled": [
-                28
+                30
             ],
             "buyNowEnabled": [
-                28
+                30
             ],
             "buyNowPrice": [
-                100
+                111
             ],
             "directSell": [
-                54
+                61
             ],
             "consignors": [
-                36
+                40
             ],
             "site": [
-                209
+                230
             ],
             "siteLocation": [
-                211
+                232
             ],
             "sectionMarkers": [
-                204
+                225
             ],
             "citesLicenceNumber": [
-                217
+                238
+            ],
+            "requirements": [
+                126
             ],
             "creators": [
-                46
+                53
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemChanged": {
             "on_Item": [
-                103
+                114
             ],
             "on_ServerTime": [
-                205
+                226
             ],
             "on_Node": [
-                141
+                158
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemDates": {
             "openDate": [
-                217
+                238
             ],
             "closingStart": [
-                217
+                238
             ],
             "closingEnd": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemFairWarningNotification": {
             "id": [
-                217
+                238
             ],
             "date": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemHighlight": {
             "enabled": [
-                28
+                30
             ],
             "position": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemIdsFilter": {
             "itemIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemMessageNotification": {
             "id": [
-                217
+                238
             ],
             "message": [
-                217
+                238
             ],
             "date": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemNotification": {
             "on_ItemMessageNotification": [
-                109
+                120
             ],
             "on_ItemFairWarningNotification": [
-                106
-            ],
-            "on_ItemOfferPlacedNotification": [
-                111
-            ],
-            "on_ItemSoldNotification": [
                 117
             ],
+            "on_ItemOfferPlacedNotification": [
+                122
+            ],
+            "on_ItemSoldNotification": [
+                130
+            ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemOfferPlacedNotification": {
             "id": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "referenceId": [
-                217
+                238
             ],
             "date": [
-                217
+                238
             ],
             "buyerIdentifier": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemOrderField": {},
         "ItemOrderInput": {
             "field": [
-                112
+                123
             ],
             "direction": [
-                161
+                180
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemPackaging": {
             "id": [
-                217
+                238
             ],
             "quantity": [
-                100
+                111
             ],
             "boxedHeight": [
-                83
+                90
             ],
             "boxedLength": [
-                83
+                90
             ],
             "boxedDepth": [
-                83
+                90
             ],
             "boxedMeasurementUnit": [
-                135
+                148
             ],
             "boxedWeight": [
-                83
+                90
             ],
             "boxedWeightUnit": [
-                242
+                268
             ],
             "created": [
-                217
+                238
             ],
             "modified": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "ItemRequirement": {
+            "glyph": [
+                238
+            ],
+            "text": [
+                238
+            ],
+            "values": [
+                127
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "ItemRequirementValue": {
+            "label": [
+                238
+            ],
+            "value": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "ItemResult": {},
         "ItemSchema": {
             "id": [
-                94
+                103
             ],
             "definition": [
-                122
+                135
             ],
             "data": [
-                122
+                135
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemSoldNotification": {
             "id": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "source": [
-                55
+                62
             ],
             "referenceId": [
-                217
+                238
             ],
             "date": [
-                217
+                238
             ],
             "buyerIdentifier": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemSpecifications": {
             "id": [
-                217
+                238
             ],
             "type": [
-                213
+                234
             ],
             "subType": [
-                212
+                233
             ],
             "height": [
-                83
+                90
             ],
             "length": [
-                83
+                90
             ],
             "depth": [
-                83
+                90
             ],
             "diameter": [
-                83
+                90
             ],
             "measurementUnit": [
-                135
+                148
             ],
             "weight": [
-                83
+                90
             ],
             "weightUnit": [
-                242
+                268
             ],
             "quantity": [
-                100
+                111
             ],
             "created": [
-                217
+                238
             ],
             "modified": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemStatus": {},
         "ItemsConnection": {
             "edges": [
-                121
+                134
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ItemsEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                103
+                114
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "JSON": {},
         "Link": {
             "type": [
-                124
+                137
             ],
             "url": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "LinkType": {},
         "LiveItem": {
             "item": [
-                103
+                114
             ],
             "cursor": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "LiveStream": {
             "url": [
-                217
+                238
             ],
             "type": [
-                127
+                140
             ],
             "created": [
-                217
+                238
             ],
             "updated": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "LiveStreamType": {},
         "LiveVideoStream": {
             "on_ExternalLiveStream": [
-                76
+                83
             ],
             "on_BastaLiveStream": [
-                14
+                16
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MailingAddress": {
             "id": [
-                217
+                238
             ],
             "name": [
-                217
+                238
             ],
             "company": [
-                217
+                238
             ],
             "phone": [
-                217
+                238
             ],
             "line1": [
-                217
+                238
             ],
             "line2": [
-                217
+                238
             ],
             "city": [
-                217
+                238
             ],
             "state": [
-                217
+                238
             ],
             "postalCode": [
-                217
+                238
             ],
             "country": [
-                41
+                48
             ],
             "isPrimary": [
-                28
+                30
             ],
             "addressType": [
                 1
             ],
             "label": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MailingAddressInput": {
             "id": [
-                217
+                238
             ],
             "name": [
-                217
+                238
             ],
             "company": [
-                217
+                238
             ],
             "phone": [
-                217
+                238
             ],
             "line1": [
-                217
+                238
             ],
             "line2": [
-                217
+                238
             ],
             "city": [
-                217
+                238
             ],
             "state": [
-                217
+                238
             ],
             "postalCode": [
-                217
+                238
             ],
             "country": [
-                41
+                48
             ],
             "isPrimary": [
-                28
+                30
             ],
             "label": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MakeOfferInput": {
             "itemId": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "message": [
-                217
+                238
             ],
             "saleId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MaxBidPlaced": {
             "on_MaxBidPlacedSuccess": [
-                133
+                146
             ],
             "on_BidPlacedError": [
-                21
+                23
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MaxBidPlacedSuccess": {
             "id": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "maxAmount": [
-                100
+                111
             ],
             "bidStatus": [
-                24
+                26
             ],
             "date": [
-                217
+                238
             ],
             "registration": [
-                236
+                260
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Me": {
             "userId": [
-                217
+                238
             ],
             "firstName": [
-                217
+                238
             ],
             "lastName": [
-                217
+                238
             ],
             "email": [
-                217
+                238
             ],
             "username": [
-                217
+                238
             ],
             "emailVerified": [
-                28
+                30
             ],
             "bids": [
-                229,
+                253,
                 {
                     "first": [
-                        100,
+                        111,
                         "Int!"
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "offers": [
-                148,
+                165,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "status": [
-                        147
+                        164
                     ]
                 }
             ],
             "directSells": [
-                56,
+                63,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "followedConsignors": [
-                86,
+                93,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
@@ -2200,73 +2356,90 @@ export default {
                 0
             ],
             "verifiedAsBidder": [
-                28
+                30
             ],
             "saleSubscriptions": [
-                184,
+                205,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "saleItemSubscriptions": [
-                120,
+                133,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "notificationSettings": [
-                234
+                258
             ],
             "latestItemBids": [
-                120,
+                133,
                 {
                     "first": [
-                        100
+                        111
+                    ],
+                    "after": [
+                        238
                     ]
                 }
             ],
             "billingAddress": [
-                129
+                142
             ],
             "shippingAddress": [
-                129
+                142
             ],
             "addresses": [
-                129
+                142
             ],
             "phoneAddresses": [
-                170
+                189
             ],
             "defaultPaymentMethod": [
-                163
+                182
+            ],
+            "paymentMethods": [
+                182
             ],
             "blocked": [
-                28
+                30
             ],
             "idVerificationStatus": [
-                97
+                108
             ],
             "bankDetails": [
-                12
+                14
             ],
             "presaleAdvices": [
-                38,
+                45,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
+                    ]
+                }
+            ],
+            "postsaleAdvices": [
+                42,
+                {
+                    "first": [
+                        111
+                    ],
+                    "after": [
+                        238
                     ]
                 }
             ],
@@ -2274,13 +2447,13 @@ export default {
                 5,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "upcomingOnly": [
-                        28
+                        30
                     ]
                 }
             ],
@@ -2288,379 +2461,408 @@ export default {
                 4
             ],
             "orders": [
-                152,
+                171,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "order": [
-                151,
+                168,
                 {
                     "id": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
+            "valuationRequests": [
+                155,
+                {
+                    "first": [
+                        111
+                    ],
+                    "after": [
+                        238
+                    ]
+                }
+            ],
             "__typename": [
-                217
+                238
             ]
         },
         "MeasurementUnit": {},
         "Metafield": {
             "id": [
-                94
+                103
             ],
             "key": [
-                217
+                238
             ],
             "value": [
-                217
+                238
             ],
             "valueType": [
-                137
+                150
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MetafieldValueType": {},
         "MetafieldsConnection": {
             "edges": [
-                139
+                152
             ],
             "nodes": [
-                136
+                149
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "MetafieldsEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                136
+                149
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Mutation": {
             "bidOnItem": [
-                20,
+                22,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "amount": [
-                        100,
+                        111,
                         "Int!"
                     ],
                     "type": [
-                        25,
+                        27,
                         "BidType!"
                     ]
                 }
             ],
             "setMyNotificationPreferences": [
-                232,
+                256,
                 {
                     "preferences": [
-                        233,
+                        257,
                         "[UserNotificationPreferenceInput!]!"
                     ]
                 }
             ],
             "placeDutchBid": [
-                63,
+                70,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "quantity": [
-                        100,
+                        111,
                         "Int!"
                     ],
                     "amount": [
-                        100,
+                        111,
                         "Int!"
                     ]
                 }
             ],
             "maxBidOnItem": [
-                132,
+                145,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "maxAmount": [
-                        100,
+                        111,
                         "Int!"
                     ]
                 }
             ],
             "createBidderVerification": [
-                27,
+                29,
                 {
                     "input": [
-                        26
+                        28
                     ]
                 }
             ],
             "createIdentityVerificationSession": [
-                98
+                109
             ],
             "acceptBidderTerms": [
-                217
+                238
             ],
             "subscribeToAccount": [
-                227,
+                251,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "unsubscribeFromAccount": [
-                94,
+                103,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "followConsignor": [
-                84,
+                91,
                 {
                     "consignorId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "unfollowConsignor": [
-                84,
+                91,
                 {
                     "consignorId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "subsribeToItem": [
-                235,
+                259,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "unsubscribeFromItem": [
-                94,
+                103,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "subscribeToSale": [
-                237,
+                261,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "unsubscribeFromSale": [
-                94,
+                103,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "createPaymentProviderSession": [
-                164,
+                183,
                 {
                     "input": [
-                        165,
+                        184,
                         "PaymentProviderSessionInput!"
                     ]
                 }
             ],
             "updateUser": [
-                134,
+                147,
                 {
                     "input": [
-                        226,
+                        250,
                         "UpdateUserInput!"
                     ]
                 }
             ],
             "updateMyBankDetails": [
-                12,
+                14,
                 {
                     "input": [
-                        13,
+                        15,
                         "BankDetailsInput!"
                     ]
                 }
             ],
             "deleteMyBankDetails": [
-                28
+                30
             ],
             "createPhone": [
-                170,
+                189,
                 {
                     "input": [
-                        42,
+                        49,
                         "CreatePhoneInput!"
                     ]
                 }
             ],
             "updatePhone": [
-                170,
+                189,
                 {
                     "input": [
-                        225,
+                        249,
                         "UpdatePhoneInput!"
                     ]
                 }
             ],
             "deletePhone": [
-                28,
+                30,
                 {
                     "phoneId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "setDefaultPaymentMethod": [
-                163,
+                182,
                 {
                     "input": [
-                        206,
+                        227,
                         "SetDefaultPaymentMethodInput!"
                     ]
                 }
             ],
-            "makeOffer": [
-                144,
+            "removePaymentMethod": [
+                195,
                 {
                     "input": [
-                        131,
+                        194,
+                        "RemovePaymentMethodInput!"
+                    ]
+                }
+            ],
+            "orderCheckout": [
+                35,
+                {
+                    "input": [
+                        170,
+                        "OrderCheckoutInput!"
+                    ]
+                }
+            ],
+            "makeOffer": [
+                161,
+                {
+                    "input": [
+                        144,
                         "MakeOfferInput!"
                     ]
                 }
             ],
             "counterOffer": [
-                144,
+                161,
                 {
                     "input": [
-                        40,
+                        47,
                         "CounterOfferInput!"
                     ]
                 }
             ],
             "acceptCounter": [
-                144,
+                161,
                 {
                     "offerId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "withdrawOffer": [
-                144,
+                161,
                 {
                     "offerId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "createSaleRegistration": [
-                236,
+                260,
                 {
                     "input": [
-                        44,
+                        51,
                         "CreateSaleRegistrationInput!"
                     ]
                 }
             ],
             "createSaleItemRegistration": [
-                231,
+                255,
                 {
                     "input": [
-                        43,
+                        50,
                         "CreateSaleItemRegistrationInput!"
                     ]
                 }
             ],
             "signConsignmentContract": [
-                208,
+                229,
                 {
                     "input": [
-                        207,
+                        228,
                         "SignConsignmentContractInput!"
                     ]
                 }
             ],
             "createValuationPhotoUploadUrl": [
-                240,
+                264,
                 {
                     "input": [
-                        45,
+                        52,
                         "CreateValuationPhotoUploadUrlInput!"
                     ]
                 }
             ],
             "submitValuationRequest": [
-                222,
+                244,
                 {
                     "input": [
-                        220,
+                        242,
                         "SubmitValuationRequestInput!"
                     ]
                 }
@@ -2669,7 +2871,7 @@ export default {
                 3,
                 {
                     "input": [
-                        176,
+                        197,
                         "RequestAppointmentInput!"
                     ]
                 }
@@ -2678,387 +2880,495 @@ export default {
                 3,
                 {
                     "input": [
-                        31,
+                        33,
                         "CancelAppointmentInput!"
                     ]
                 }
             ],
             "requestConditionReport": [
-                178,
+                199,
                 {
                     "input": [
-                        177,
+                        198,
                         "RequestConditionReportInput!"
                     ]
                 }
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "MyValuationRequest": {
+            "id": [
+                103
+            ],
+            "reference": [
+                238
+            ],
+            "submittedAt": [
+                238
+            ],
+            "status": [
+                265
+            ],
+            "items": [
+                157
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "MyValuationRequestConnection": {
+            "edges": [
+                156
+            ],
+            "pageInfo": [
+                179
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "MyValuationRequestEdge": {
+            "cursor": [
+                238
+            ],
+            "node": [
+                154
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "MyValuationRequestItem": {
+            "title": [
+                238
+            ],
+            "itemTypeName": [
+                238
+            ],
+            "photoUrl": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "Node": {
             "id": [
-                94
-            ],
-            "on_Department": [
-                51
-            ],
-            "on_DutchSale": [
-                70
-            ],
-            "on_FeeRule": [
-                81
-            ],
-            "on_Item": [
                 103
             ],
+            "on_Department": [
+                58
+            ],
+            "on_DutchSale": [
+                77
+            ],
+            "on_FeeRule": [
+                88
+            ],
+            "on_Item": [
+                114
+            ],
             "on_Metafield": [
-                136
+                149
             ],
             "on_Sale": [
-                180
+                201
             ],
             "on_StaffProfile": [
-                214
+                235
             ],
             "on_UserBid": [
-                228
+                252
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "NotificationChannel": {},
         "NotificationEvent": {},
         "Offer": {
             "id": [
-                94
+                103
             ],
             "itemId": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "status": [
-                147
+                164
             ],
             "message": [
-                217
+                238
             ],
             "awaitingParty": [
-                146
+                163
             ],
             "counters": [
-                145
+                162
             ],
             "created": [
-                217
+                238
             ],
             "modified": [
-                217
+                238
             ],
             "expiresAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OfferCounter": {
             "id": [
-                94
+                103
             ],
             "party": [
-                146
+                163
             ],
             "amount": [
-                100
+                111
             ],
             "currency": [
-                217
+                238
             ],
             "message": [
-                217
+                238
             ],
             "created": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OfferParty": {},
         "OfferStatus": {},
         "OffersConnection": {
             "edges": [
-                149
+                166
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OffersEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                144
+                161
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OnlineBidOrigin": {
             "type": [
-                19
+                21
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Order": {
             "id": [
-                94
+                103
             ],
             "saleId": [
-                94
+                103
             ],
             "title": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "status": [
-                156
+                175
             ],
             "lines": [
-                154
+                173
+            ],
+            "charges": [
+                169
+            ],
+            "chargesTotal": [
+                111
             ],
             "billingAddress": [
-                129
+                142
             ],
             "shippingAddress": [
-                129
+                142
             ],
             "total": [
-                100
+                111
+            ],
+            "totalIncludingTax": [
+                111
             ],
             "amountPaid": [
-                100
+                111
             ],
             "amountDue": [
-                100
+                111
+            ],
+            "amountRefunded": [
+                111
+            ],
+            "payableOnline": [
+                30
+            ],
+            "checkout": [
+                35
             ],
             "taxTotal": [
-                100
+                111
             ],
             "taxBands": [
-                102
+                113
+            ],
+            "buyersPremiumTotal": [
+                111
             ],
             "dueAt": [
-                217
+                238
             ],
             "invoiceNumber": [
-                217
+                238
             ],
             "invoice": [
-                101
+                112
             ],
             "created": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "OrderCharge": {
+            "description": [
+                238
+            ],
+            "amount": [
+                111
+            ],
+            "fees": [
+                174
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "OrderCheckoutInput": {
+            "orderId": [
+                103
+            ],
+            "returnUrl": [
+                238
+            ],
+            "saveCard": [
+                30
+            ],
+            "__typename": [
+                238
             ]
         },
         "OrderConnection": {
             "edges": [
-                153
+                172
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OrderEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                151
+                168
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OrderLine": {
             "itemId": [
-                94
+                103
             ],
             "description": [
-                217
+                238
             ],
             "hammer": [
-                100
+                111
             ],
             "fees": [
-                155
+                174
             ],
             "total": [
-                100
+                111
+            ],
+            "taxTotal": [
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OrderLineFee": {
             "name": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "OrderStatus": {},
         "Paddle": {
             "identifier": [
-                217
+                238
             ],
             "type": [
-                159
+                178
             ],
             "created": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaddleBidOrigin": {
             "type": [
-                19
+                21
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaddleType": {},
         "PageInfo": {
             "startCursor": [
-                94
+                103
             ],
             "endCursor": [
-                94
+                103
             ],
             "hasNextPage": [
-                28
+                30
             ],
             "totalRecords": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaginationDirection": {},
         "PaymentDetails": {
             "bidderPremium": [
-                83
+                90
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentMethod": {
             "on_Card": [
-                32
+                34
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentProviderSession": {
             "on_StripePaymentProviderSession": [
-                219
+                241
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentProviderSessionInput": {
             "accountId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentSession": {
             "url": [
-                217
+                238
             ],
             "status": [
-                168
+                187
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentSessionInput": {
             "saleId": [
-                217
+                238
             ],
             "itemId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PaymentSessionStatus": {},
         "Permission": {},
         "PhoneAddress": {
             "id": [
-                217
+                238
             ],
             "phoneType": [
-                172
+                191
             ],
             "phoneNumber": [
-                217
+                238
             ],
             "label": [
-                217
+                238
             ],
             "isPrimary": [
-                28
+                30
             ],
             "verifiedAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PhoneBidOrigin": {
             "type": [
-                19
+                21
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "PhoneType": {},
@@ -3067,618 +3377,640 @@ export default {
                 0,
                 {
                     "id": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "idType": [
-                        95
+                        106
                     ]
                 }
             ],
             "sales": [
-                184,
+                205,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "filter": [
-                        187
+                        208
                     ],
                     "idType": [
-                        95
+                        106
                     ]
                 }
             ],
             "sale": [
-                180,
+                201,
                 {
                     "id": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "idType": [
-                        95
+                        106
                     ]
                 }
             ],
             "saleV2": [
-                195,
+                216,
                 {
                     "id": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "idType": [
-                        95
+                        106
                     ]
                 }
             ],
             "salesV2": [
-                196,
+                217,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "filter": [
-                        187
+                        208
                     ],
                     "idType": [
-                        95
+                        106
                     ]
                 }
             ],
             "saleItem": [
-                103,
+                114,
                 {
                     "saleId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "itemId": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "accountSaleItems": [
-                120,
+                133,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "filter": [
-                        189
+                        210
                     ]
                 }
             ],
             "creators": [
-                47,
+                54,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "parentId": [
-                        94
+                        103
                     ],
                     "includeChildren": [
-                        28
+                        30
                     ],
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "saleItemByURI": [
-                103,
+                114,
                 {
                     "uri": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "bids": [
-                229,
+                253,
                 {
                     "userId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "first": [
-                        100,
+                        111,
                         "Int!"
                     ],
                     "after": [
-                        217
+                        238
                     ]
                 }
             ],
             "me": [
-                134
+                147
             ],
             "isFollowingConsignor": [
-                28,
+                30,
                 {
                     "consignorId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "consignorFollowerCount": [
-                100,
+                111,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "consignorId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "serverTime": [
-                205
+                226
             ],
             "paymentSession": [
-                166,
+                185,
                 {
                     "input": [
-                        167
+                        186
                     ]
                 }
             ],
             "search": [
-                200,
+                221,
                 {
                     "accountId": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "type": [
-                        203,
+                        224,
                         "SearchType!"
                     ],
                     "query": [
-                        217,
+                        238,
                         "String!"
                     ],
                     "first": [
-                        100
+                        111
                     ],
                     "page": [
-                        100
+                        111
                     ],
                     "queryBy": [
-                        217,
+                        238,
                         "[String!]"
                     ],
                     "orderBy": [
-                        217
+                        238
                     ],
                     "filterBy": [
-                        217
+                        238
                     ],
                     "facetBy": [
-                        217,
+                        238,
                         "[String!]"
                     ]
                 }
             ],
             "offer": [
-                144,
+                161,
                 {
                     "id": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "consignmentContractSigning": [
-                35,
+                39,
                 {
                     "code": [
-                        217,
+                        238,
                         "String!"
                     ]
                 }
             ],
             "valuationForm": [
-                238,
+                262,
                 {
                     "accountId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "RangeRule": {
             "highRange": [
-                100
+                111
             ],
             "lowRange": [
-                100
+                111
             ],
             "step": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "RemovePaymentMethodInput": {
+            "paymentMethodId": [
+                238
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "RemovePaymentMethodPayload": {
+            "removedPaymentMethodId": [
+                238
+            ],
+            "paymentMethods": [
+                182
+            ],
+            "defaultPaymentMethod": [
+                182
+            ],
+            "__typename": [
+                238
             ]
         },
         "RenderMode": {},
         "RequestAppointmentInput": {
             "appointmentId": [
-                94
+                103
             ],
             "type": [
                 11
             ],
             "siteId": [
-                94
+                103
             ],
             "preferredStart": [
-                217
+                238
             ],
             "preferredEnd": [
-                217
+                238
             ],
             "note": [
-                217
+                238
             ],
             "documents": [
                 7
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "RequestConditionReportInput": {
             "accountId": [
-                94
+                103
             ],
             "requestId": [
-                94
+                103
             ],
             "saleId": [
-                94
+                103
             ],
             "itemId": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "email": [
-                217
+                238
             ],
             "phone": [
-                217
+                238
             ],
             "message": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "RequestConditionReportPayload": {
             "reference": [
-                217
+                238
             ],
             "submittedAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ReserveStatus": {},
         "Sale": {
             "id": [
-                94
+                103
             ],
             "cursor": [
-                217
+                238
             ],
             "accountId": [
-                217
+                238
             ],
             "title": [
-                217
+                238
             ],
             "description": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "status": [
-                193
+                214
             ],
             "items": [
-                120,
+                133,
                 {
                     "first": [
-                        100
+                        111
                     ],
                     "after": [
-                        217
+                        238
                     ],
                     "filter": [
-                        189
+                        210
                     ],
                     "order": [
-                        113
+                        124
                     ]
                 }
             ],
             "incrementTable": [
-                17
+                19
             ],
             "sequenceNumber": [
-                100
+                111
             ],
             "saleNumber": [
-                100
+                111
             ],
             "saleCode": [
-                217
+                238
             ],
             "dates": [
-                186
+                207
             ],
             "saleFormat": [
-                188
+                209
             ],
             "closingMethod": [
-                33
+                37
             ],
             "images": [
-                99
+                110
             ],
             "themeType": [
-                100
+                111
             ],
             "slug": [
-                217
+                238
             ],
             "slugFullPath": [
-                217
+                238
             ],
             "type": [
-                194
+                215
             ],
             "liveStream": [
-                126
+                139
             ],
             "liveVideoStream": [
-                128
+                141
             ],
             "liveItem": [
-                125
+                138
             ],
             "userPaddle": [
-                157
+                176
             ],
             "userSaleRegistrations": [
-                236
+                260
             ],
             "isUserSubscribed": [
-                28
+                30
             ],
             "externalId": [
-                217
+                238
             ],
             "location": [
-                217
+                238
             ],
             "metafields": [
-                138,
+                151,
                 {
                     "input": [
-                        89
+                        96
                     ]
                 }
             ],
             "metafield": [
-                136,
+                149,
                 {
                     "input": [
-                        88,
+                        95,
                         "GetMetafieldInput!"
                     ]
                 }
             ],
             "bidRestrictions": [
-                23
+                25
             ],
             "highlighted": [
-                91
+                100
             ],
             "feeRules": [
-                81
+                88
             ],
             "sectionMarkers": [
-                204
+                225
             ],
             "site": [
-                209
+                230
             ],
             "viewingTimes": [
-                217
+                238
             ],
             "buyersNotes": [
-                217
+                238
             ],
             "feesApplyInfo": [
-                217
+                238
             ],
             "saleContact": [
-                185
+                206
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleActivity": {
             "on_Sale": [
-                180
+                201
             ],
             "on_Item": [
-                103
+                114
             ],
             "on_Node": [
-                141
+                158
             ],
             "on_SaleV2": [
-                195
+                216
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleActivityV2": {
             "on_Sale": [
-                180
+                201
             ],
             "on_Item": [
-                103
+                114
             ],
             "on_DutchSale": [
-                70
+                77
             ],
             "on_DutchSaleItem": [
-                71
+                78
             ],
             "on_Node": [
-                141
+                158
             ],
             "on_SaleV2": [
-                195
+                216
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleChanged": {
             "on_Sale": [
-                180
+                201
             ],
             "on_ServerTime": [
-                205
+                226
             ],
             "on_Node": [
-                141
+                158
             ],
             "on_SaleV2": [
-                195
+                216
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleConnection": {
             "edges": [
-                198
+                219
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleContact": {
             "name": [
-                217
+                238
             ],
             "email": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleDates": {
             "closingDate": [
-                217
+                238
             ],
             "openDate": [
-                217
+                238
             ],
             "liveDate": [
-                217
+                238
             ],
             "effectiveClosingDate": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleFilter": {
             "statuses": [
-                193
+                214
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleFormat": {},
         "SaleItemFilter": {
             "statuses": [
-                119
+                132
             ],
             "itemIds": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleRegistrationPolicyResult": {
             "code": [
-                217
+                238
             ],
             "passed": [
-                28
+                30
             ],
             "description": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleRegistrationStatus": {},
@@ -3687,742 +4019,823 @@ export default {
         "SaleType": {},
         "SaleV2": {
             "id": [
-                94
+                103
             ],
             "accountId": [
-                217
+                238
             ],
             "title": [
-                217
+                238
             ],
             "description": [
-                217
+                238
             ],
             "currency": [
-                217
+                238
             ],
             "status": [
-                193
+                214
             ],
             "dates": [
-                186
+                207
             ],
             "saleFormat": [
-                188
+                209
             ],
             "on_DutchSale": [
-                70
+                77
             ],
             "on_Sale": [
-                180
+                201
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleV2Connection": {
             "edges": [
-                197
+                218
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SaleV2Edge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                195
+                216
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SalesEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                180
+                201
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SearchPageInfo": {
             "page": [
-                100
+                111
             ],
             "pageSize": [
-                100
+                111
             ],
             "totalPages": [
-                100
+                111
             ],
             "hasNextPage": [
-                28
+                30
             ],
             "hasPreviousPage": [
-                28
+                30
             ],
             "totalRecords": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SearchResultConnection": {
             "edges": [
-                201
+                222
             ],
             "pageInfo": [
-                199
+                220
             ],
             "resultCount": [
-                100
+                111
             ],
             "facets": [
-                77
+                84
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SearchResultEdge": {
             "node": [
-                202
+                223
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SearchResultItem": {
             "on_Item": [
-                103
+                114
             ],
             "on_Sale": [
-                180
+                201
             ],
             "on_Node": [
-                141
+                158
             ],
             "on_SaleV2": [
-                195
+                216
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SearchType": {},
         "SectionMarker": {
             "id": [
-                94
+                103
             ],
             "title": [
-                217
+                238
             ],
             "summary": [
-                217
+                238
             ],
             "fromItemNumber": [
-                100
+                111
             ],
             "toItemNumber": [
-                100
+                111
             ],
             "imageAssetId": [
-                217
+                238
             ],
             "imageUrl": [
-                217
+                238
             ],
             "isFeaturedSelection": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ServerTime": {
             "currentTime": [
-                100
+                111
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SetDefaultPaymentMethodInput": {
             "paymentMethodId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SignConsignmentContractInput": {
             "code": [
-                217
+                238
             ],
             "fullName": [
-                217
+                238
             ],
             "consent": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SignConsignmentContractPayload": {
             "signedAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Site": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "addressLine1": [
-                217
+                238
             ],
             "addressLine2": [
-                217
+                238
             ],
             "addressCity": [
-                217
+                238
             ],
             "addressPostalCode": [
-                217
+                238
             ],
             "addressCountryIso": [
-                217
+                238
             ],
             "addressState": [
-                217
+                238
             ],
             "openingHours": [
-                217
+                238
             ],
             "appointmentRequired": [
-                28
+                30
             ],
             "timezone": [
-                217
+                238
             ],
             "bookingHours": [
-                210
+                231
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SiteBookingHours": {
             "weekdays": [
-                241
+                267
             ],
             "opens": [
-                217
+                238
             ],
             "closes": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SiteLocation": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SpecificationSubType": {},
         "SpecificationType": {},
         "StaffProfile": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "photo": [
-                99
+                110
             ],
             "departments": [
-                51
+                58
             ],
             "attributes": [
-                122
+                135
             ],
             "effectiveSchema": [
-                122
+                135
+            ],
+            "biography": [
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "StaffProfileConnection": {
             "edges": [
-                216
+                237
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "StaffProfileEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                214
+                235
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "String": {},
-        "StripeIdentityVerificationSession": {
-            "clientSecret": [
-                217
+        "StripeCheckout": {
+            "id": [
+                103
+            ],
+            "status": [
+                36
+            ],
+            "expiresAt": [
+                238
+            ],
+            "order": [
+                168
             ],
             "publishableKey": [
-                217
+                238
+            ],
+            "stripeAccountId": [
+                238
+            ],
+            "clientSecret": [
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "StripeIdentityVerificationSession": {
+            "clientSecret": [
+                238
+            ],
+            "publishableKey": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "StripePaymentProviderSession": {
             "publishableKey": [
-                217
+                238
             ],
             "customerSessionClientSecret": [
-                217
+                238
             ],
             "setupIntentClientSecret": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SubmitValuationRequestInput": {
             "accountId": [
-                94
+                103
             ],
             "requestId": [
-                94
+                103
             ],
             "name": [
-                217
+                238
+            ],
+            "firstName": [
+                238
+            ],
+            "lastName": [
+                238
             ],
             "email": [
-                217
+                238
             ],
             "phone": [
-                217
+                238
+            ],
+            "postCode": [
+                238
+            ],
+            "sourceId": [
+                103
             ],
             "items": [
-                221
+                243
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SubmitValuationRequestItemInput": {
+            "title": [
+                238
+            ],
             "itemTypeId": [
-                94
+                103
             ],
             "fields": [
-                122
+                135
             ],
             "description": [
-                217
+                238
             ],
             "photoIds": [
-                94
+                103
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "SubmitValuationRequestPayload": {
             "reference": [
-                217
+                238
             ],
             "submittedAt": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Subscription": {
             "itemChanged": [
-                104,
+                115,
                 {
                     "saleId": [
-                        94,
+                        103,
                         "ID!"
                     ],
                     "itemIds": [
-                        94,
+                        103,
                         "[ID!]!"
                     ]
                 }
             ],
             "saleChanged": [
-                183,
+                204,
                 {
                     "saleId": [
-                        94,
+                        103,
                         "ID!"
                     ]
                 }
             ],
             "salesChanged": [
-                183,
+                204,
                 {
                     "saleIds": [
-                        94,
+                        103,
                         "[ID!]!"
                     ]
                 }
             ],
             "saleActivity": [
-                181,
+                202,
                 {
                     "saleId": [
-                        94,
+                        103,
                         "ID!"
                     ],
                     "itemIdFilter": [
-                        108
+                        119
                     ]
                 }
             ],
             "saleActivityV2": [
-                182,
+                203,
                 {
                     "saleId": [
-                        94,
+                        103,
                         "ID!"
                     ],
                     "itemIdFilter": [
-                        108
+                        119
                     ]
                 }
             ],
             "serverTimeChanged": [
-                205
+                226
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "Tag": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "UkBankAccount": {
+            "accountNumber": [
+                238
+            ],
+            "sortCode": [
+                238
+            ],
+            "__typename": [
+                238
+            ]
+        },
+        "UkBankAccountInput": {
+            "accountNumber": [
+                238
+            ],
+            "sortCode": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "UpdatePhoneInput": {
             "id": [
-                217
+                238
             ],
             "phoneNumber": [
-                217
+                238
             ],
             "phoneType": [
-                172
+                191
             ],
             "isPrimary": [
-                28
+                30
             ],
             "label": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UpdateUserInput": {
             "billingAddress": [
-                130
+                143
             ],
             "shippingAddress": [
-                130
+                143
             ],
             "phone": [
-                217
+                238
             ],
             "firstName": [
-                217
+                238
             ],
             "lastName": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserAccountSubscription": {
             "accountId": [
-                217
+                238
             ],
             "userId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserBid": {
             "id": [
-                94
+                103
             ],
             "userId": [
-                217
+                238
             ],
             "saleId": [
-                217
+                238
             ],
             "itemId": [
-                217
+                238
             ],
             "amount": [
-                100
+                111
             ],
             "maxAmount": [
-                100
+                111
             ],
             "bidDate": [
-                217
+                238
             ],
             "reactiveBid": [
-                28
+                30
             ],
             "registration": [
-                236
+                260
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserBidsConnection": {
             "edges": [
-                230
+                254
             ],
             "pageInfo": [
-                160
+                179
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserBidsEdge": {
             "cursor": [
-                217
+                238
             ],
             "node": [
-                228
+                252
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserItemRegistration": {
             "id": [
-                94
+                103
             ],
             "saleRegistration": [
-                236
+                260
             ],
             "preferredPhoneNumber": [
-                170
+                189
             ],
             "alternativePhoneNumbers": [
-                170
+                189
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserNotificationPreference": {
             "notification": [
-                143
+                160
             ],
             "channel": [
-                142
+                159
             ],
             "optedIn": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserNotificationPreferenceInput": {
             "notification": [
-                143
+                160
             ],
             "channel": [
-                142
+                159
             ],
             "optedIn": [
-                28
+                30
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserNotificationSettings": {
             "preferences": [
-                232
+                256
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserSaleItemSubscription": {
             "accountId": [
-                217
+                238
             ],
             "saleId": [
-                217
+                238
             ],
             "itemId": [
-                217
+                238
             ],
             "userId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserSaleRegistration": {
             "id": [
-                94
+                103
             ],
             "saleId": [
-                217
+                238
             ],
             "userId": [
-                217
+                238
             ],
             "registrationType": [
-                192
+                213
             ],
             "status": [
-                191
+                212
             ],
             "policyResults": [
-                190
+                211
             ],
             "preferredPhoneNumber": [
-                170
+                189
             ],
             "alternativePhoneNumbers": [
-                170
+                189
             ],
             "identifier": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "UserSaleSubscription": {
             "accountId": [
-                217
+                238
             ],
             "saleId": [
-                217
+                238
             ],
             "userId": [
-                217
+                238
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ValuationForm": {
             "accountId": [
-                94
+                103
             ],
             "houseName": [
-                217
+                238
             ],
             "houseLogoUrl": [
-                217
+                238
             ],
             "requiredPhotoCount": [
-                100
+                111
             ],
             "maxPhotoCount": [
-                100
+                111
             ],
             "maxItemCount": [
-                100
+                111
             ],
             "itemTypes": [
-                239
+                263
+            ],
+            "sources": [
+                266
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ValuationItemType": {
             "id": [
-                94
+                103
             ],
             "name": [
-                217
+                238
             ],
             "schema": [
-                122
+                135
             ],
             "__typename": [
-                217
+                238
             ]
         },
         "ValuationPhotoUploadUrl": {
             "photoId": [
-                94
+                103
             ],
             "uploadUrl": [
-                217
+                238
             ],
             "headers": [
-                93
+                102
             ],
             "__typename": [
-                217
+                238
+            ]
+        },
+        "ValuationRequestStatus": {},
+        "ValuationSource": {
+            "id": [
+                103
+            ],
+            "name": [
+                238
+            ],
+            "__typename": [
+                238
             ]
         },
         "Weekday": {},

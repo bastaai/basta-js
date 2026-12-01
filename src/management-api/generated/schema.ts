@@ -83,6 +83,12 @@ export interface Account {
      */
     saleUrlTemplate: (Scalars['String'] | null)
     /**
+     * Template for item page links on the organisation's own website, e.g.
+     * https://www.example.com/auction/{saleSlug}/lots/{itemSlug}. Supports {saleSlug},
+     * {saleId}, {itemSlug}, {itemId} and {itemNumber}. Null when none is set.
+     */
+    itemUrlTemplate: (Scalars['String'] | null)
+    /**
      * Artist's Resale Right configuration for this account, one entry per
      * currency. Empty when the account has no configuration.
      */
@@ -139,6 +145,8 @@ export interface Account {
     consignmentContractTemplateVersions: ConsignmentContractTemplate[]
     /** The account's cataloguing workflow configuration. */
     workflowSettings: WorkflowSettings
+    /** Whether AI assistants connected through the Basta MCP connector may make changes in this account. */
+    aiAssistant: AiAssistantSettings
     __typename: 'Account'
 }
 
@@ -307,6 +315,44 @@ export interface Activity {
     __typename: 'Activity'
 }
 
+
+/** An item that could not be added to the sale. */
+export interface AddItemsToSaleFailure {
+    /** Id of the item that was not added. */
+    itemId: Scalars['ID']
+    /** Why the item was not added. */
+    reason: Scalars['String']
+    __typename: 'AddItemsToSaleFailure'
+}
+
+
+/** Result of adding many items to a sale. */
+export interface AddItemsToSalePayload {
+    /** Sale items that were created, in input order. */
+    saleItems: SaleItem[]
+    /**
+     * Items that were not added, with the reason for each. When the outcome of saving an item is unknown (the sale
+     * service did not answer, the request was cancelled mid-save, or a failed save could not be undone), the reason
+     * says the item may still be in the sale: check the sale before retrying it.
+     */
+    failures: AddItemsToSaleFailure[]
+    __typename: 'AddItemsToSalePayload'
+}
+
+
+/** Result of addTagToUsers. Ids are returned in lowercase. */
+export interface AddTagToUsersPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that already had the tag. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    /** Clients that cannot hold tags; the others were still tagged. */
+    failures: UserTagFailure[]
+    __typename: 'AddTagToUsersPayload'
+}
+
 export type AddressType = 'BILLING' | 'SHIPPING' | 'OTHER'
 
 
@@ -419,11 +465,393 @@ export interface AffiliateReportDataPoint {
 export type AffiliateReportResolution = 'DAILY' | 'MONTHLY'
 
 export interface Aggregator {
+    /**
+     * This platform's id in Account.aggregators; pass it as aggregatorId when
+     * creating an aggregator fee. Null on a bid's origin.
+     */
+    id: (Scalars['ID'] | null)
     name: Scalars['String']
-    /** Identifier is chosen by the account and is used as a userId for bids placed on behalf of the aggregator. */
+    /** The identifier set from the platform's name when it was linked, in uppercase with underscores for spaces. It is used as the user id for bids placed on behalf of the platform. */
     identifier: (Scalars['String'] | null)
     type: BidOriginType
+    /**
+     * The account's fees for this platform, disabled ones included. Empty when
+     * there are none, and always empty on a bid's origin.
+     */
+    fees: AggregatorFee[]
     __typename: 'Aggregator'
+}
+
+
+/** The kind of credentials an aggregator integration signs in with. */
+export type AggregatorCredentialType = 'USERNAME_PASSWORD' | 'API_KEY'
+
+
+/**
+ * A surcharge passed on to the buyer of a lot won through a third-party bidding
+ * platform, in one currency. An account has at most one per platform and currency.
+ */
+export interface AggregatorFee {
+    id: Scalars['ID']
+    /** The platform's id from Account.aggregators. */
+    aggregatorId: Scalars['ID']
+    /** The platform the fee applies to. Null if the account no longer lists it. */
+    aggregator: (Aggregator | null)
+    /** Currency of every amount below. Cannot be changed once the fee exists. */
+    currency: Currency
+    /** Name shown to buyers on the order and invoice. */
+    label: Scalars['String']
+    /** Whether the fee is passed on to buyers. */
+    status: AggregatorFeeStatus
+    /** How the ladder is applied to the hammer price. */
+    calculationType: AggregatorFeeCalculationType
+    /** Lower bound on the amount charged, in minor currency units. 0 means no floor. */
+    minimum: Scalars['Int']
+    /** Upper bound on the amount charged, in minor currency units. 0 means no cap. */
+    maximum: Scalars['Int']
+    /** The ladder, lowest portion first. Empty when nothing is charged. */
+    bands: LadderBand[]
+    /** The accounting code this fee is filed under. Null when none is set. */
+    accountCode: (AccountCode | null)
+    /** The tax code this fee is taxed under. Null when none is set. */
+    taxCode: (TaxCode | null)
+    /** Whether a buyer exempt from VAT is also exempt from tax on this fee. */
+    vatExemptFollowsBuyer: Scalars['Boolean']
+    created: Scalars['Time']
+    modified: Scalars['Time']
+    /**
+     * What a level restates for this fee. Set only when the fees are read
+     * with a scope option and that level restates this fee.
+     */
+    scopeOverride: (AggregatorFeeScopeOverride | null)
+    __typename: 'AggregatorFee'
+}
+
+
+/** How an aggregator fee's bands combine into one amount. */
+export type AggregatorFeeCalculationType = 'FLAT' | 'PROGRESSIVE'
+
+
+/** A level an aggregator fee is restated at. */
+export interface AggregatorFeeScope {
+    /** Which level `id` refers to. */
+    type: AggregatorFeeScopeType
+    /** The sale for SALE. */
+    id: Scalars['ID']
+    __typename: 'AggregatorFeeScope'
+}
+
+
+/** What one level restates for an aggregator fee. */
+export interface AggregatorFeeScopeOverride {
+    /** The level this restatement belongs to. */
+    scope: AggregatorFeeScope
+    /** DISABLED waives the fee at this level. */
+    status: AggregatorFeeStatus
+    /** Lower bound on the amount charged, in minor currency units. 0 means no floor. */
+    minimum: Scalars['Int']
+    /** Upper bound on the amount charged, in minor currency units. 0 means no cap. */
+    maximum: Scalars['Int']
+    /**
+     * This level's own ladder, lowest portion first. Empty when the fee's ladder
+     * applies with these bounds.
+     */
+    bands: LadderBand[]
+    created: Scalars['Time']
+    modified: Scalars['Time']
+    __typename: 'AggregatorFeeScopeOverride'
+}
+
+
+/** A level an aggregator fee can be restated at. */
+export type AggregatorFeeScopeType = 'SALE'
+
+
+/** Whether an aggregator fee is charged. A fee is disabled rather than deleted. */
+export type AggregatorFeeStatus = 'ENABLED' | 'DISABLED'
+
+
+/** A bid increment set defined on the platform. */
+export interface AggregatorIncrementSet {
+    id: Scalars['String']
+    name: Scalars['String']
+    __typename: 'AggregatorIncrementSet'
+}
+
+
+/**
+ * An account's connection to one aggregator platform, at most one per platform.
+ * The concrete type is the platform. Credentials are never returned.
+ */
+export type AggregatorIntegration = (AtgAggregatorIntegration) & { __isUnion?: true }
+
+
+/** An account's aggregator integrations and the platforms it may connect to. */
+export interface AggregatorIntegrations {
+    /**
+     * Integrations set up for the account, at most one per platform. Key entries by
+     * `platform`, not by position.
+     */
+    integrations: AggregatorIntegration[]
+    /**
+     * Platforms enabled for the account, whether or not an integration is set up.
+     * A platform listed here with no integration can be connected.
+     */
+    enabledPlatforms: AggregatorPlatform[]
+    __typename: 'AggregatorIntegrations'
+}
+
+
+/** Why an item's outcome is `CONFLICT`. */
+export type AggregatorItemConflictReason = 'NOT_SOLD_ON_PLATFORM_BASTA_HAS_WINNER' | 'UNKNOWN_PLATFORM_STATUS' | 'UNREADABLE_HAMMER' | 'AMOUNT_MISMATCH' | 'SOLD_ON_PLATFORM_BASTA_WINNER_NOT_FROM_PLATFORM' | 'SOLD_IN_ROOM_BASTA_WINNER_FROM_PLATFORM' | 'UNKNOWN_SOLD_TO' | 'ITEM_NOT_FOUND_IN_BASTA' | 'BASTA_WINNER_FROM_PLATFORM_NOT_IN_RESULTS'
+
+
+/**
+ * One item's result on the platform beside its result in Basta. Amounts are in
+ * minor units of the sale's currency.
+ */
+export interface AggregatorItemResult {
+    /** The Basta item. Empty when `conflictReason` is `ITEM_NOT_FOUND_IN_BASTA`. */
+    itemId: Scalars['String']
+    /** The item number the platform shows. */
+    itemNumber: Scalars['String']
+    /** The item's id on the platform. */
+    platformItemId: Scalars['String']
+    outcome: AggregatorItemResultOutcome
+    flags: AggregatorItemResultFlag[]
+    /** Why the outcome is `CONFLICT`. Null for any other outcome. */
+    conflictReason: (AggregatorItemConflictReason | null)
+    /**
+     * The status the platform reports, as the platform names it. `NotListed` when
+     * the platform's results do not list the item.
+     */
+    platformStatus: Scalars['String']
+    /** Where the platform says the item sold, as the platform names it. */
+    platformSoldTo: Scalars['String']
+    /** The hammer price on the platform. Null when the platform gives none. */
+    platformHammer: (Scalars['Int'] | null)
+    /**
+     * `platformBidderId` of the winner in `winners` when the item sold to a bidder on
+     * the platform. Null when the platform names no winner.
+     */
+    platformWinnerId: (Scalars['String'] | null)
+    /**
+     * The winning amount in Basta when the results were read. Null without a
+     * winning bid.
+     */
+    bastaWinningAmount: (Scalars['Int'] | null)
+    /**
+     * Whether the winning bid in Basta was placed through this platform. For ATG,
+     * any aggregator bid counts.
+     */
+    bastaWinnerIsAggregatorBid: Scalars['Boolean']
+    __typename: 'AggregatorItemResult'
+}
+
+export type AggregatorItemResultFlag = 'WITHDRAWN_IN_BASTA' | 'AMOUNT_MISMATCH' | 'WINNER_UNKNOWN'
+
+
+/** How an item's result on the platform compares with Basta. */
+export type AggregatorItemResultOutcome = 'SOLD_ON_PLATFORM' | 'SOLD_IN_ROOM' | 'NOT_SOLD' | 'CONFLICT'
+
+
+/** One item's state on an aggregator platform. */
+export interface AggregatorItemSync {
+    itemId: Scalars['String']
+    /** The item number shown in the sale. */
+    itemNumber: Scalars['String']
+    /** The item's id on the platform. Null until it is created there. */
+    externalId: (Scalars['String'] | null)
+    state: AggregatorItemSyncState
+    issues: AggregatorSyncIssue[]
+    lastError: (AggregatorSyncError | null)
+    imagesUploaded: Scalars['Int']
+    imagesFailed: Scalars['Int']
+    __typename: 'AggregatorItemSync'
+}
+
+
+/** How many of a sale's items are in each state on the platform. */
+export interface AggregatorItemSyncCounts {
+    total: Scalars['Int']
+    created: Scalars['Int']
+    failed: Scalars['Int']
+    pending: Scalars['Int']
+    /**
+     * Items that changed after they were sent and whose update the platform has not
+     * accepted yet.
+     */
+    outOfDate: Scalars['Int']
+    __typename: 'AggregatorItemSyncCounts'
+}
+
+
+/** Where an item stands on an aggregator platform. */
+export type AggregatorItemSyncState = 'PENDING' | 'CREATING' | 'CREATED' | 'FAILED' | 'UNCERTAIN' | 'DRIFTED' | 'ORPHANED' | 'SKIPPED_HIDDEN' | 'BLOCKED'
+
+
+/** An external auction platform that an account's sales can be listed on. */
+export type AggregatorPlatform = 'ATG' | 'INVALUABLE' | 'LIVE_AUCTIONEERS'
+
+
+/** A sale's results as last read from an aggregator platform. */
+export interface AggregatorSaleResults {
+    state: AggregatorSaleResultsState
+    /**
+     * When the results were last read successfully, or imported for a platform that
+     * gives results files. Null if no read has succeeded.
+     */
+    fetchedAt: (Scalars['Time'] | null)
+    /** Why the last read failed. Set when `state` is `FAILED`. */
+    lastError: (Scalars['String'] | null)
+    /**
+     * One row per item, compared between the platform and Basta: first the items in the
+     * platform's results, in the platform's order, then the items Basta records as won
+     * through the platform that its results do not list. A row may exist on one side only;
+     * `conflictReason` says which.
+     */
+    items: AggregatorItemResult[]
+    /**
+     * The bidders who won items on the platform, each once. Null, with an error,
+     * when the caller may not read clients.
+     */
+    winners: (AggregatorSaleWinner[] | null)
+    __typename: 'AggregatorSaleResults'
+}
+
+
+/** Whether the last read of a sale's results from the platform succeeded. */
+export type AggregatorSaleResultsState = 'FETCHED' | 'FAILED'
+
+
+/** A sale's sync to one aggregator platform. A sale never turned on reads as `DISABLED`. */
+export interface AggregatorSaleSync {
+    saleId: Scalars['String']
+    platform: AggregatorPlatform
+    /** Whether syncing is turned on for the sale. */
+    enabled: Scalars['Boolean']
+    /** User who last turned syncing on. */
+    enabledBy: (Scalars['String'] | null)
+    enabledAt: (Scalars['Time'] | null)
+    /** User who last turned syncing off. */
+    disabledBy: (Scalars['String'] | null)
+    disabledAt: (Scalars['Time'] | null)
+    state: AggregatorSaleSyncState
+    /**
+     * Since when the sale has been waiting to be published. Set while the state is
+     * `WAITING_FOR_READY`.
+     */
+    waitingSince: (Scalars['Time'] | null)
+    /** The sale's id on the platform. Null until it is created there. */
+    externalId: (Scalars['String'] | null)
+    /**
+     * True when the sale changed after it was sent and the platform still shows the
+     * earlier version, because the update was rejected or has not been sent yet.
+     */
+    outOfDate: Scalars['Boolean']
+    /** Problems with the sale or its items: found before sending, or a rejected update. */
+    issues: AggregatorSyncIssue[]
+    lastError: (AggregatorSyncError | null)
+    lastSyncedAt: (Scalars['Time'] | null)
+    itemCounts: AggregatorItemSyncCounts
+    items: AggregatorItemSync[]
+    /**
+     * The sale's results as read from the platform after the sale closed, compared
+     * with Basta. Null until the results have been read or a read has failed.
+     */
+    results: (AggregatorSaleResults | null)
+    __typename: 'AggregatorSaleSync'
+}
+
+
+/** Where a sale stands on an aggregator platform. */
+export type AggregatorSaleSyncState = 'DISABLED' | 'DISABLED_BY_ACCOUNT' | 'QUEUED' | 'WAITING_FOR_READY' | 'BLOCKED' | 'CREATING' | 'SYNCING' | 'SYNCED' | 'PARTIAL' | 'FAILED' | 'CREATE_UNCERTAIN' | 'SALE_CLOSED'
+
+
+/**
+ * A bidder who won an item on the platform, with the contact details the
+ * platform gives.
+ */
+export interface AggregatorSaleWinner {
+    /** The bidder's id on the platform. */
+    platformBidderId: Scalars['String']
+    paddleNumber: Scalars['String']
+    firstName: Scalars['String']
+    lastName: Scalars['String']
+    companyName: Scalars['String']
+    email: Scalars['String']
+    countryCode: Scalars['String']
+    match: AggregatorWinnerMatch
+    /**
+     * The client's user id. Set only when `match` is `MATCHED`, by email or by a
+     * house link.
+     */
+    clientUserId: (Scalars['String'] | null)
+    matchReason: AggregatorWinnerMatchReason
+    /**
+     * Whether the matching client's email is verified. Null unless `matchReason` is
+     * `MATCHED_BY_EMAIL`, and null for results read before this was recorded.
+     */
+    emailVerified: (Scalars['Boolean'] | null)
+    /**
+     * The user ids of the clients that have the winner's email, ordered by id.
+     * Empty unless `matchReason` is `AMBIGUOUS_EMAIL`, and may be empty for results
+     * read before candidates were recorded.
+     */
+    candidateClientUserIds: Scalars['String'][]
+    __typename: 'AggregatorSaleWinner'
+}
+
+
+/** The last error the platform returned. */
+export interface AggregatorSyncError {
+    /** HTTP status the platform answered with. Null when it did not answer. */
+    httpStatus: (Scalars['Int'] | null)
+    message: Scalars['String']
+    at: Scalars['Time']
+    __typename: 'AggregatorSyncError'
+}
+
+
+/**
+ * A problem with a sale or item: found before it was sent, or the platform rejected
+ * an update to it. A rejected item update is an error; a rejected sale update is a
+ * warning.
+ */
+export interface AggregatorSyncIssue {
+    severity: AggregatorSyncIssueSeverity
+    /** The item the issue is about. Null when it is about the sale. */
+    itemId: (Scalars['String'] | null)
+    /** Stable identifier for the kind of issue. */
+    code: Scalars['String']
+    /** What is wrong, in plain words. */
+    message: Scalars['String']
+    __typename: 'AggregatorSyncIssue'
+}
+
+export type AggregatorSyncIssueSeverity = 'ERROR' | 'WARNING'
+
+
+/** How a platform winner's email matched the account's clients. */
+export type AggregatorWinnerMatch = 'MATCHED' | 'AMBIGUOUS' | 'NONE' | 'NO_EMAIL'
+
+
+/** Why a platform winner has its `match`. */
+export type AggregatorWinnerMatchReason = 'LINKED_BY_HOUSE' | 'MATCHED_BY_EMAIL' | 'AMBIGUOUS_EMAIL' | 'NO_CLIENT_WITH_EMAIL' | 'NO_EMAIL'
+
+
+/** The account's settings for AI assistants connected through the Basta MCP connector. */
+export interface AiAssistantSettings {
+    /**
+     * Whether AI assistants may make changes in this account. Off by default. When on, each user still
+     * chooses whether to allow changes when connecting an assistant, and their role still applies.
+     */
+    mcpWriteEnabled: Scalars['Boolean']
+    /** The user who turned mcpWriteEnabled on. Null while it is off. */
+    enabledByUserId: (Scalars['ID'] | null)
+    /** When mcpWriteEnabled was turned on. Null while it is off. */
+    enabledAt: (Scalars['Time'] | null)
+    __typename: 'AiAssistantSettings'
 }
 
 
@@ -441,6 +869,11 @@ export interface ApiKey {
     accountId: Scalars['String']
     created: Scalars['String']
     roles: ApiKeyRole[]
+    /**
+     * When the key last authenticated a request, in RFC 3339. Accurate to about a minute.
+     * Null if no use has been recorded.
+     */
+    lastUsedAt: (Scalars['String'] | null)
     __typename: 'ApiKey'
 }
 
@@ -550,7 +983,7 @@ export interface AppliedTax {
     codeName: Scalars['String']
     /** How the tax was calculated and printed. */
     application: TaxApplication
-    /** The rate in basis points: 2000 is 20%. */
+    /** The rate in basis points: 2000 is 20%. 0 on a MARGIN hammer row. */
     rateBps: Scalars['Int']
     /** The amount the tax was calculated on. */
     basisAmount: Scalars['Int']
@@ -1136,6 +1569,54 @@ export interface AssetUploadUrl {
     __typename: 'AssetUploadUrl'
 }
 
+
+/** An integration listing sales on ATG's Global Auction Platform. */
+export interface AtgAggregatorIntegration {
+    /** Always `ATG`. */
+    platform: AggregatorPlatform
+    /** When the integration was set up, RFC 3339. */
+    created: Scalars['String']
+    /**
+     * When the platform last accepted the stored credentials, RFC 3339. Null means
+     * they have not been verified.
+     */
+    verifiedAt: (Scalars['String'] | null)
+    /**
+     * The kind of credentials the integration signs in with. With `API_KEY`,
+     * `verifiedAt` stays null and sales block with the issue
+     * `AGGREGATOR_AUTH_UNSUPPORTED` until ATG accepts API keys.
+     */
+    credentialType: AggregatorCredentialType
+    /** User name the integration signs in with. Null when it signs in with an API key. */
+    username: (Scalars['String'] | null)
+    /**
+     * The account's client id on the platform, read from the platform when the
+     * credentials are verified.
+     */
+    clientId: (Scalars['String'] | null)
+    /** Platform code sales are listed under. */
+    platformCode: Scalars['String']
+    /** Category new items are listed in. */
+    defaultCategoryName: Scalars['String']
+    /** Increment set used for listed sales. See `atgIncrementSets`. */
+    incrementSetId: (Scalars['String'] | null)
+    /** Listing type for timed sales. Null means the platform default. */
+    timedListingType: (Scalars['String'] | null)
+    /** Listing type for live sales. Null means the platform default. */
+    liveListingType: (Scalars['String'] | null)
+    /** ISO 3166-1 alpha-2 country code used when a sale has no location. */
+    defaultCountryCode: (Scalars['String'] | null)
+    /** IANA timezone name used when a sale has no timezone. */
+    defaultTimezone: (Scalars['String'] | null)
+    /** Whether item reserves are sent to the platform. */
+    sendReserve: Scalars['Boolean']
+    /** VAT rate on the hammer price, in percent. Null means none is sent. */
+    vatRate: (Scalars['Float'] | null)
+    /** VAT rate on the buyer's premium, in percent. Null means none is sent. */
+    buyersPremiumVatRate: (Scalars['Float'] | null)
+    __typename: 'AtgAggregatorIntegration'
+}
+
 export interface AttributeSuggestion {
     /** The field's key in the item type's schema. */
     key: Scalars['String']
@@ -1199,6 +1680,34 @@ export interface AttributionSource {
 }
 
 
+/** One item to announce to bidders before the sale starts. */
+export interface AuctionNotice {
+    kind: AuctionNoticeKind
+    itemId: Scalars['ID']
+    itemNumber: Scalars['Int']
+    /** The amendment. Null for a withdrawn item without one. */
+    amendment: (SaleItemAmendment | null)
+    /** The item in this sale, with its title, description, estimates and hidden flag. */
+    saleItem: SaleItem
+    __typename: 'AuctionNotice'
+}
+
+
+/** Why an item is listed in the auction notices of a sale. */
+export type AuctionNoticeKind = 'AMENDED' | 'WITHDRAWN'
+
+
+/** The notices to read to bidders before a sale starts: every amended item and every withdrawn item. */
+export interface AuctionNotices {
+    sale: Sale
+    /** When the report was produced (RFC3339). */
+    generatedAt: Scalars['String']
+    /** Amended and withdrawn items, hidden ones included, ordered by item number. */
+    notices: AuctionNotice[]
+    __typename: 'AuctionNotices'
+}
+
+
 /**
  * A per-account auction symbol: the fixed type and its configured glyph.
  * glyph is null when the account has not configured one.
@@ -1222,16 +1731,31 @@ export interface Author {
 }
 
 
+/** A payout bank account: a UK account or an IBAN. */
+export type BankAccount = (UkBankAccount | IbanBankAccount) & { __isUnion?: true }
+
+
 /** A consignor's payout bank account. */
 export interface BankDetails {
     /** Account holder name. */
     accountName: Scalars['String']
-    /** 8-digit account number. */
-    accountNumber: Scalars['String']
-    /** 6-digit sort code. */
-    sortCode: Scalars['String']
-    /** ISO 3166-1 alpha-2 country of the account (e.g. "GB"). */
+    /** The account: a UK account number and sort code, or an IBAN. */
+    account: BankAccount
+    /**
+     * ISO 3166-1 alpha-2 country of the account: "GB" for a UK account, the IBAN's first two
+     * letters for an IBAN.
+     */
     country: Scalars['String']
+    /**
+     * @deprecated Use account.
+     * 8-digit account number of a UK account; null for an IBAN.
+     */
+    accountNumber: (Scalars['String'] | null)
+    /**
+     * @deprecated Use account.
+     * 6-digit sort code of a UK account; null for an IBAN.
+     */
+    sortCode: (Scalars['String'] | null)
     __typename: 'BankDetails'
 }
 
@@ -1409,6 +1933,11 @@ export interface BidderToken {
 export interface BidsConnection {
     edges: BidsEdge[]
     pageInfo: PageInfo
+    /**
+     * True when pageInfo.totalRecords stopped counting at 10,000, so more bids match. Always false when the filter
+     * sets saleId, saleCode or itemId.
+     */
+    totalRecordsIsLowerBound: Scalars['Boolean']
     __typename: 'BidsConnection'
 }
 
@@ -1529,7 +2058,7 @@ export type BuyerPremiumStatus = 'ENABLED' | 'DISABLED'
  * A level a buyer's premium can be set at. The account level is the premium
  * itself, edited with updateBuyerPremium and setBuyerPremiumBands.
  */
-export type BuyerPremiumWriteScopeType = 'SALE_ITEM' | 'ITEM_TYPE' | 'SALE_GENRE'
+export type BuyerPremiumWriteScopeType = 'SALE_ITEM' | 'ITEM_TYPE' | 'SALE_GENRE' | 'SALE'
 
 
 /** Number of events of one type attributed to one campaign in one period. */
@@ -1563,7 +2092,7 @@ export interface CanceledLatestBidOnItem {
  * details are exposed — never a full card number.
  */
 export interface Card {
-    /** Card identifier */
+    /** Card identifier. Pass it to `setUserDefaultPaymentMethod` and `removeUserPaymentMethod`. */
     id: Scalars['String']
     /** Card brand (e.g. "visa" or "mastercard") */
     brand: Scalars['String']
@@ -1573,6 +2102,8 @@ export interface Card {
     expMonth: Scalars['Int']
     /** Expiry year, four digits */
     expYear: Scalars['Int']
+    /** True for the user's default card, the one their payments are charged to. */
+    isDefault: Scalars['Boolean']
     __typename: 'Card'
 }
 
@@ -1757,6 +2288,28 @@ export interface CelVariable {
 }
 
 
+/** An item that kept its item type in a bulk item type change. */
+export interface ChangeItemTypeFailure {
+    itemId: Scalars['ID']
+    reason: ChangeItemTypeFailureReason
+    __typename: 'ChangeItemTypeFailure'
+}
+
+
+/** Why an item kept its item type in a bulk item type change. */
+export type ChangeItemTypeFailureReason = 'DATA_DOES_NOT_FIT_TYPE' | 'REFERENCED_ASSET_UNAVAILABLE' | 'APPRAISAL_NOT_FROZEN'
+
+export interface ChangeItemTypesPayload {
+    /** The items now on the item type, including any that already were. */
+    items: Item[]
+    /** Requested item ids that were not found in the account, are deleted, or have no content yet. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    /** Items this call did not change, with the reason. The other items still changed. */
+    failures: ChangeItemTypeFailure[]
+    __typename: 'ChangeItemTypesPayload'
+}
+
+
 /**
  * A charge the account applies to lots, in one currency. An account that sells in
  * several currencies configures the same charge once per currency, and a lot is
@@ -1908,12 +2461,48 @@ export type ChargeScopeType = 'SALE_ITEM' | 'CONSIGNMENT' | 'USER' | 'ITEM_TYPE'
  */
 export type ChargeStatus = 'ENABLED' | 'DISABLED'
 
+export interface ClearItemShippingProfilesPayload {
+    /** The items that were found, with no shipping profile. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'ClearItemShippingProfilesPayload'
+}
+
+export interface ClearItemSiteLocationsPayload {
+    /** The items that were found, with no site or location. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'ClearItemSiteLocationsPayload'
+}
+
+export interface ClearItemStaffLeadsPayload {
+    /** The items that were found, with no staff lead. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'ClearItemStaffLeadsPayload'
+}
+
 export interface ClearItemsAppraisalPayload {
     /** The appraisal the items were removed from. */
     appraisal: Appraisal
     /** Number of items removed. */
     count: Scalars['Int']
     __typename: 'ClearItemsAppraisalPayload'
+}
+
+
+/** Result of clearUsersClientLead. Ids are returned in lowercase. */
+export interface ClearUsersClientLeadPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that had no client lead. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    __typename: 'ClearUsersClientLeadPayload'
 }
 
 
@@ -1973,6 +2562,10 @@ export interface ConditionReport {
 }
 
 
+/** How a condition report request was replied to. */
+export type ConditionReportReplyMethod = 'EMAILED' | 'MARKED'
+
+
 /**
  * A client's request for a lot's condition report. Every ask about the same lot from the same
  * email while the request is open is one more message on it.
@@ -1985,7 +2578,11 @@ export interface ConditionReportRequest {
     status: ConditionReportRequestStatus
     /** Who asked, as given with the first ask. */
     contact: ConditionReportRequestContact
-    /** The client's user id when they were logged in and asked with their account's email. Null otherwise. */
+    /**
+     * The client's user id when the request is linked to a client of the house: one who asked on the
+     * website while logged in with their account's email, one staff picked, or the client with exactly the
+     * email staff typed. Null otherwise.
+     */
     clientUserId: (Scalars['String'] | null)
     saleId: Scalars['String']
     itemId: Scalars['String']
@@ -2002,8 +2599,16 @@ export interface ConditionReportRequest {
     conditionReport: (ConditionReport | null)
     /** When the request was made (RFC3339). */
     createdAt: Scalars['String']
-    /** When the request was last changed, by a repeat ask or an assignment (RFC3339). */
+    /** When the request was last changed, by a repeat ask, an assignment, a status change or a reply (RFC3339). */
     modifiedAt: Scalars['String']
+    /**
+     * How many distinct requesters (by email, case-insensitive) have an OPEN request on this
+     * request's lot, this request included when it is open. 0 when none are waiting, null when the
+     * count can't be loaded right now.
+     */
+    lotRequesterCount: (Scalars['Int'] | null)
+    /** Every reply to this request, oldest first. A request reopened and replied to again has more than one. */
+    replies: ConditionReportRequestReply[]
     __typename: 'ConditionReportRequest'
 }
 
@@ -2043,6 +2648,10 @@ export interface ConditionReportRequestEdge {
 }
 
 
+/** How staff received a condition report request they log by hand. */
+export type ConditionReportRequestManualChannel = 'PHONE' | 'EMAIL' | 'THIRD_PARTY'
+
+
 /** One ask on a condition report request. */
 export interface ConditionReportRequestMessage {
     /** Id of the ask; the website submit id for website asks. */
@@ -2055,6 +2664,35 @@ export interface ConditionReportRequestMessage {
     /** When the ask was received (RFC3339). */
     createdAt: Scalars['String']
     __typename: 'ConditionReportRequestMessage'
+}
+
+
+/** One reply to a condition report request. */
+export interface ConditionReportRequestReply {
+    method: ConditionReportReplyMethod
+    /** The staff member who replied. */
+    repliedBy: ConditionReportRequestStaffMember
+    /** When the reply was recorded (RFC3339). */
+    createdAt: Scalars['String']
+    __typename: 'ConditionReportRequestReply'
+}
+
+
+/** A staff member of the house. */
+export interface ConditionReportRequestStaffMember {
+    /** The staff member's identity id, the same id space as DashboardMember.userId. */
+    userId: Scalars['String']
+    /**
+     * The staff member's display name, from the identity provider.
+     * Null if the identity could not be resolved.
+     */
+    name: (Scalars['String'] | null)
+    /**
+     * The staff member's email address, from the identity provider.
+     * Null if the identity could not be resolved.
+     */
+    email: (Scalars['String'] | null)
+    __typename: 'ConditionReportRequestStaffMember'
 }
 
 export type ConditionReportRequestStatus = 'OPEN' | 'REPLIED'
@@ -2111,6 +2749,11 @@ export interface Consignment {
      * consignor's combined advice for the sale.
      */
     reportSeparately: Scalars['Boolean']
+    /**
+     * When true, a statement that receives one of this consignment's items is put on
+     * hold, once per statement; a later release by hand is kept.
+     */
+    holdStatementsOnCreate: Scalars['Boolean']
     /** When the consignment was created (RFC3339). */
     created: Scalars['String']
     /** When the consignment was last modified (RFC3339). */
@@ -2120,9 +2763,10 @@ export interface Consignment {
     /** Id of the user that last modified the consignment. */
     modifiedByUserId: (Scalars['String'] | null)
     /**
-     * The charges that apply to lots in this consignment, already restated for
-     * it. Falls back to the account when this consignment does not restate one;
-     * `appliesAt` on each says which level supplied the values.
+     * The charges restated for this consignment, falling back to the account
+     * where it restates none; `appliesAt` on each says which level supplied the
+     * values. A lot in this consignment uses its main consignor's own charge
+     * before the account's, so read the lot's `charges` for what applies to it.
      */
     charges: ChargeConnection
     /** Every revision of this consignment's contract, newest first. */
@@ -2436,7 +3080,7 @@ export interface ContentDiff {
     inSync: Scalars['Boolean']
     /** The drifting keys. Empty when in sync. */
     entries: ContentDiffEntry[]
-    /** Target keys not present as public fields in the item's schema. Names only. */
+    /** Target keys the item's schema does not declare. Names only. */
     removableKeys: Scalars['String'][]
     /** Creator-set drift. Null when not computed (e.g. non-SALE_ITEM target). */
     creators: (GroupSyncDiff | null)
@@ -2574,6 +3218,17 @@ export interface Courier {
     id: Scalars['ID']
     name: Scalars['String']
     __typename: 'Courier'
+}
+
+export interface CreateConditionReportRequestPayload {
+    /** The request the ask was logged on. */
+    request: ConditionReportRequest
+    /**
+     * True when a new request was opened. False when the ask was added to the requester's open
+     * request on the lot, or when this requestId had already been logged.
+     */
+    created: Scalars['Boolean']
+    __typename: 'CreateConditionReportRequestPayload'
 }
 
 
@@ -3070,6 +3725,17 @@ export interface FieldChange {
     __typename: 'FieldChange'
 }
 
+export interface GeneratePostsaleAdvicesResult {
+    /**
+     * The generated revisions. An advice whose items, results and document are unchanged since its
+     * GENERATED revision is returned unchanged.
+     */
+    advices: PostsaleAdvice[]
+    /** Items of the sale that are on no advice, with the reason. Not narrowed by the input's filters. */
+    skipped: PresaleAdviceSkippedItem[]
+    __typename: 'GeneratePostsaleAdvicesResult'
+}
+
 export interface GeneratePresaleAdvicesResult {
     /**
      * The generated revisions. An advice whose items and document are unchanged since its
@@ -3106,7 +3772,7 @@ export interface GroupSyncDiff {
     added: Scalars['String'][]
     /** Members removed from the target. */
     removed: Scalars['String'][]
-    /** True when added and removed are both empty. */
+    /** True when added and removed are both empty. For images, a differing private flag on a shared image also makes it false. */
     inSync: Scalars['Boolean']
     __typename: 'GroupSyncDiff'
 }
@@ -3155,6 +3821,16 @@ export interface HttpHeader {
 }
 
 
+/** A bank account named by its IBAN. */
+export interface IbanBankAccount {
+    /** The IBAN, without spaces and in capitals. */
+    iban: Scalars['String']
+    /** The BIC (SWIFT code) in capitals; null when none was given. */
+    bic: (Scalars['String'] | null)
+    __typename: 'IbanBankAccount'
+}
+
+
 /** Stage of a user's identity verification. */
 export type IdVerificationState = 'NONE' | 'REQUESTED' | 'PROCESSING' | 'VERIFIED' | 'FAILED' | 'CANCELED'
 
@@ -3176,6 +3852,11 @@ export interface Image {
     order: Scalars['Int']
     /** Optional unique external identifier. */
     externalId: (Scalars['String'] | null)
+    /**
+     * True when staff marked this item or lot image private; it is never shown to bidders.
+     * Always false for sale and account images.
+     */
+    private: Scalars['Boolean']
     __typename: 'Image'
 }
 
@@ -3264,6 +3945,93 @@ export interface Invoice {
     download: (DocumentDownload | null)
     __typename: 'Invoice'
 }
+
+
+/**
+ * Lightweight invoice type for search results: one per order, with the invoice number,
+ * client, money and payment state. Fetch the full order by id via order() to drill in.
+ * Amounts are in minor currency units.
+ */
+export interface InvoiceBanner {
+    /** Order ID */
+    id: Scalars['ID']
+    /** Account ID */
+    accountId: Scalars['String']
+    /** Invoice number, e.g. INV-0042. Null until the order is first published. */
+    invoiceNumber: (Scalars['String'] | null)
+    /** The invoice number as a number, e.g. 42 for INV-0042. Null until the order is first published. */
+    invoiceSequence: (Scalars['Int'] | null)
+    /** Order title */
+    title: Scalars['String']
+    /** Status of the order */
+    status: OrderStatus
+    /** How much of the invoice has been paid */
+    paymentProgress: InvoicePaymentProgress
+    /** Sale ID. Null when the order is not part of a sale. */
+    saleId: (Scalars['String'] | null)
+    /** Currency. An invoice in a currency this enum lacks is left out of search results but still counted in totalCount. */
+    currency: Currency
+    /** User id of the buyer, as on PaymentOrder.userId. Null when the order has no buyer. */
+    clientUserId: (Scalars['String'] | null)
+    /** Display name of the buyer */
+    clientName: (Scalars['String'] | null)
+    /** Client number of the buyer. Null when the buyer has no client number. */
+    clientNumber: (Scalars['Int'] | null)
+    /** Email of the buyer */
+    clientEmail: (Scalars['String'] | null)
+    /** Name on the order's billing address */
+    billingName: (Scalars['String'] | null)
+    /** Buyer email printed on the issued invoice. Null when it is the same as clientEmail. */
+    invoiceEmail: (Scalars['String'] | null)
+    /** Billing company and the company printed on the issued invoice, without duplicates. */
+    companies: Scalars['String'][]
+    /** External ID */
+    externalId: (Scalars['String'] | null)
+    /** Number of lines on the order */
+    lineCount: Scalars['Int']
+    /** Item numbers of the items on the order */
+    itemNumbers: Scalars['Int'][]
+    /**
+     * Checks some item on the order needs before release: WORK_OF_ART and GUN_LICENCE, from the
+     * item requirements ticked on the items when the invoice was last indexed. A tick changed
+     * since can take a moment to show, or until a reindex, so this can miss a warning. Read
+     * the order's OrderLine.itemRequirements for the current ticks; an order line's SaleItem
+     * holds the lot's copy frozen at close.
+     */
+    requirementPurposes: ItemRequirementPurpose[]
+    /**
+     * Total including tax of the issued invoice. Before an invoice is issued, and after it
+     * is cancelled, the hammer plus buyer fees over all lines.
+     */
+    total: Scalars['Int']
+    /** Received against the invoice, net of refunds. */
+    amountPaid: Scalars['Int']
+    /** Given back to the buyer. */
+    amountRefunded: Scalars['Int']
+    /** Balance outstanding: total less the payments received. A refund does not add to it; zero for a cancelled order. */
+    amountDue: Scalars['Int']
+    /** Methods of the payments received, each once, in the order first received. */
+    paymentMethods: OrderPaymentMethod[]
+    /** Unix timestamp when the order was created */
+    createdTimestamp: Scalars['Int']
+    /** Unix timestamp when the order was first published. Null until then. */
+    publishedTimestamp: (Scalars['Int'] | null)
+    /** Unix timestamp when the standing invoice was issued. Null without one. */
+    issuedTimestamp: (Scalars['Int'] | null)
+    /** Unix timestamp when the order is due. Null when no due date is set. */
+    dueTimestamp: (Scalars['Int'] | null)
+    /** Unix timestamp (00:00 UTC of the day received) of the latest payment. Null when nothing has been received. */
+    lastPaymentTimestamp: (Scalars['Int'] | null)
+    /** Unix timestamp when the order was cancelled. Null unless cancelled. */
+    cancelledTimestamp: (Scalars['Int'] | null)
+    /** Unix timestamp of the order's last change */
+    modifiedTimestamp: Scalars['Int']
+    __typename: 'InvoiceBanner'
+}
+
+
+/** How much of an invoice has been paid. Refunds do not move an invoice back from FULLY_PAID. */
+export type InvoicePaymentProgress = 'UNPAID' | 'PART_PAID' | 'FULLY_PAID'
 
 
 /**
@@ -3479,8 +4247,16 @@ export interface Item {
     photographyWorkflowStatus: (PhotographyWorkflowStatus | null)
     /** The dashboard member currently assigned as staff lead for this item. */
     staffLead: (DashboardMember | null)
+    /** The item's shipping profile, archived profiles included. Null when it has none. */
+    shippingProfile: (ShippingProfile | null)
     /** CITES licence number, when the item is subject to CITES regulations. */
     citesLicenceNumber: (Scalars['String'] | null)
+    /**
+     * The account's item requirements ticked on this item, ordered by requirement name,
+     * followed by requirements that apply automatically, such as ARR. Returns an error
+     * rather than an empty list when the requirements cannot be read.
+     */
+    requirements: ItemRequirementAssignment[]
     /**
      * The account's inventory number for this item: sequential per account and assigned
      * when the item is created. It is not the item's position in a sale.
@@ -3489,6 +4265,12 @@ export interface Item {
     inventoryNumber: (Scalars['Int'] | null)
     /** Timestamp when the item was created. */
     created: Scalars['String']
+    /**
+     * The tax code set on this item for its hammer price. Null when the item has
+     * none of its own, in which case its item type's code or the account's default
+     * applies.
+     */
+    hammerTaxCode: (TaxCode | null)
     __typename: 'Item'
 }
 
@@ -3597,7 +4379,7 @@ export interface ItemImageAssociation {
  * Overall lifecycle status of an item, from acquisition to disposal. Distinct from
  * ItemStatus, which is an item's auction status within a sale.
  */
-export type ItemLifecycleStatus = 'APPRAISAL' | 'AVAILABLE' | 'ALLOCATED' | 'SOLD' | 'RETURN_TO_VENDOR'
+export type ItemLifecycleStatus = 'APPRAISAL' | 'AVAILABLE' | 'ALLOCATED' | 'SOLD' | 'RETURN_TO_VENDOR' | 'UNSOLD'
 
 
 /**
@@ -3770,6 +4552,87 @@ export interface ItemPrice {
 }
 
 
+/**
+ * A requirement the auction house defines and ticks on items, such as a licence or
+ * a VAT treatment.
+ */
+export interface ItemRequirement {
+    id: Scalars['ID']
+    accountId: Scalars['String']
+    /** Staff-facing name, unique among the account's active requirements ignoring case. */
+    name: Scalars['String']
+    /** What the requirement is for. Null when it has no purpose. */
+    purpose: (ItemRequirementPurpose | null)
+    /** Symbol shown next to lots that carry the requirement. Null when none is set. */
+    glyph: (Scalars['String'] | null)
+    /** Plain text shown to bidders. Null when none is set. */
+    displayText: (Scalars['String'] | null)
+    visibility: ItemRequirementVisibility
+    /** Values entered per item when the requirement is ticked, in order. */
+    variables: ItemRequirementVariable[]
+    /** When the requirement was archived (RFC3339 with fractional seconds). Null means active. */
+    archivedAt: (Scalars['String'] | null)
+    /** When the requirement was created (RFC3339 with fractional seconds). */
+    created: Scalars['String']
+    /**
+     * When the requirement was last modified (RFC3339 with fractional seconds).
+     * Send it back unchanged as expectedModified when updating.
+     */
+    modified: Scalars['String']
+    __typename: 'ItemRequirement'
+}
+
+
+/** An item requirement ticked on an item, with the values entered for it. */
+export interface ItemRequirementAssignment {
+    /** The account's requirement definition. Archived requirements are included. */
+    requirement: ItemRequirement
+    /**
+     * One entry per variable on the requirement, in the requirement's order. A variable
+     * with no value reads as an empty string.
+     */
+    values: ItemRequirementValue[]
+    /** True for ARR: shown because ARR applies to the item; it cannot be ticked or edited here. */
+    computed: Scalars['Boolean']
+    /**
+     * When the values last changed (RFC3339 with fractional seconds). Null for computed entries
+     * and for a CITES licence number not yet saved on the CITES requirement.
+     */
+    modified: (Scalars['String'] | null)
+    __typename: 'ItemRequirementAssignment'
+}
+
+
+/**
+ * What an item requirement is for. A purpose lets Basta find the requirement for
+ * invoices, VAT, CITES and ARR. An account can have at most one active requirement per
+ * purpose.
+ */
+export type ItemRequirementPurpose = 'WORK_OF_ART' | 'GUN_LICENCE' | 'CITES' | 'VAT_STANDARD' | 'VAT_IMPORT' | 'ARR'
+
+
+/** The value entered for one variable of an item requirement. */
+export interface ItemRequirementValue {
+    variableId: Scalars['ID']
+    label: Scalars['String']
+    value: Scalars['String']
+    __typename: 'ItemRequirementValue'
+}
+
+
+/** A labelled value staff enter on each item that carries the requirement. */
+export interface ItemRequirementVariable {
+    /** Stable id. It does not change when the variable is renamed. */
+    id: Scalars['ID']
+    label: Scalars['String']
+    __typename: 'ItemRequirementVariable'
+}
+
+
+/** Whether bidders see an item requirement. */
+export type ItemRequirementVisibility = 'PUBLIC' | 'PRIVATE'
+
+
 /** Result of an item after it has been sold or passed by the auctioneer. */
 export type ItemResult = 'NOT_SET' | 'WON' | 'WON_UNDER_THE_RESERVE' | 'PASSED_OVER_THE_RESERVE' | 'PASSED'
 
@@ -3839,6 +4702,14 @@ export interface ItemSpecifications {
 /** Item statuses for items in a sale */
 export type ItemStatus = 'ITEM_NOT_OPEN' | 'ITEM_OPEN' | 'ITEM_CLOSING' | 'ITEM_PROCESSING' | 'ITEM_CLOSED' | 'ITEM_PAUSED' | 'ITEM_LIVE' | 'ITEM_WITHDRAWN'
 
+
+/** The codes set for items. */
+export interface ItemTaxCodesSet {
+    /** The items, in the order given. */
+    items: Item[]
+    __typename: 'ItemTaxCodesSet'
+}
+
 export interface ItemType {
     id: Scalars['ID']
     accountId: Scalars['String']
@@ -3885,6 +4756,14 @@ export interface ItemTypeEdge {
 }
 
 
+/** The codes set for item types. */
+export interface ItemTypeTaxCodesSet {
+    /** The item types and their codes, in the order given. */
+    itemTypes: ItemTypeTaxDefault[]
+    __typename: 'ItemTypeTaxCodesSet'
+}
+
+
 /**
  * The tax codes for lots of one item type. A null code falls through to the
  * account's default.
@@ -3922,6 +4801,35 @@ export interface ItemsEdge {
     node: Item
     __typename: 'ItemsEdge'
 }
+
+
+/**
+ * One rung of a ladder. A band covers amounts greater than lowerLimit and up to
+ * and including upperLteLimit.
+ */
+export interface LadderBand {
+    /** The band's id. Stable for as long as the ladder keeps this band. */
+    id: Scalars['ID']
+    /**
+     * Exclusive lower bound, in minor currency units: the band applies only to
+     * amounts greater than this.
+     */
+    lowerLimit: Scalars['Int']
+    /**
+     * Inclusive upper bound, in minor currency units. Null on the open-ended top
+     * band, which has no upper bound.
+     */
+    upperLteLimit: (Scalars['Int'] | null)
+    /** Whether `value` is a rate or a fixed sum. */
+    type: LadderBandType
+    /** Basis points for PERCENTAGE, minor currency units for AMOUNT. */
+    value: Scalars['Int']
+    __typename: 'LadderBand'
+}
+
+
+/** Whether a ladder band charges a rate or a fixed sum. */
+export type LadderBandType = 'PERCENTAGE' | 'AMOUNT'
 
 export interface Link {
     type: LinkType
@@ -4076,13 +4984,103 @@ export interface Mutation {
     updateAccount: Account
     /** Enable or disable countries for the account. Returns the refreshed country list. */
     setAccountCountriesEnabled: CountryInfo[]
+    /**
+     * Link a third-party bidding platform to the account and return the linked
+     * aggregator. The platform's identifier is set from its name, in uppercase with
+     * underscores for spaces (for example, "Live Auctioneers" becomes
+     * LIVE_AUCTIONEERS), and cannot be changed through the API; to change it, contact
+     * Basta. Fails with a conflict when another linked platform already has the same
+     * identifier or the platform is already linked, and with not found for an unknown
+     * platform.
+     */
+    linkAggregatorToAccount: Aggregator
     /** Set a country's AML risk class for the account. Returns the refreshed country list. */
     setAccountCountryAmlRiskClass: CountryInfo[]
     /**
      * Set the per-account auction symbol glyphs for ARR / VAT / CITES.
-     * Replaces all glyphs at once; an empty glyph clears that symbol.
+     * Only the listed symbols change; an empty glyph clears that symbol.
+     * The list must not be empty. Setting the VAT symbol sets the glyph of both
+     * the standard and the import VAT requirement. Setting the ARR symbol sets the
+     * glyph of the ARR requirement, creating it when missing.
+     * A symbol that needs a new requirement ("ARR", "CITES", "Standard VAT" or
+     * "Import VAT") fails with 409 when another requirement already uses that name.
      */
     setAuctionSymbols: Account
+    /**
+     * Create an item requirement for an account. At most one active requirement
+     * per purpose is allowed.
+     */
+    createItemRequirement: ItemRequirement
+    /**
+     * Replace every editable field of an item requirement. Send the modified value
+     * from your last read as expectedModified; if the requirement changed since,
+     * the update is refused and you should reload and try again.
+     */
+    updateItemRequirement: ItemRequirement
+    /**
+     * Archive an item requirement. Archived requirements are hidden from active
+     * lists and free their name and purpose for a new requirement.
+     */
+    archiveItemRequirement: ItemRequirement
+    /**
+     * Restore an archived item requirement. Fails when an active requirement already
+     * has the same name or purpose.
+     */
+    restoreItemRequirement: ItemRequirement
+    /** Create a shipping profile. Fails when an active profile already has the name. */
+    createShippingProfile: ShippingProfile
+    /**
+     * Replace every editable field of a shipping profile. Fails when another active profile
+     * already has the name, or when the profile changed since expectedModified; reload and
+     * try again.
+     */
+    updateShippingProfile: ShippingProfile
+    /**
+     * Archive a shipping profile. It is hidden from active lists and frees its name, keeps
+     * its rates and stays on the items it is already set on.
+     */
+    archiveShippingProfile: ShippingProfile
+    /** Restore an archived shipping profile. Fails when an active profile already has the name. */
+    restoreShippingProfile: ShippingProfile
+    /**
+     * Create a shipping zone. Fails when a zone already has the name or when a country is
+     * already in another zone; the error names the country and that zone.
+     */
+    createShippingZone: ShippingZone
+    /**
+     * Replace the name and the countries of a shipping zone. Fails when another zone already
+     * has the name, when a country is already in another zone (the error names the
+     * country and that zone), or when the zone changed since expectedModified; reload and
+     * try again. Nothing changes when it fails.
+     */
+    updateShippingZone: ShippingZone
+    /**
+     * Delete a shipping zone with its rates. Its countries become free for other zones.
+     * Returns the id of the deleted zone.
+     */
+    deleteShippingZone: Scalars['ID']
+    /**
+     * Set the rate for a shipping profile in a zone, replacing any rate already set.
+     * Returns the zone with all its rates.
+     */
+    setShippingRate: ShippingZone
+    /**
+     * Remove the rate for a shipping profile from a zone. Items of the profile can then no
+     * longer be shipped to the zone. Fails when the zone has no rate for the profile.
+     * Returns the zone with its remaining rates.
+     */
+    removeShippingRate: ShippingZone
+    /**
+     * Replace the item requirements ticked on an item. Requirements left out are
+     * unticked. Each requirement must belong to the account, at most 20 per item. An
+     * archived requirement can stay on an item that already has it but cannot be added.
+     * ARR and VAT requirements are set by Basta and cannot be ticked. Each variable
+     * needs a value when a requirement is added; a requirement the item already shows
+     * may keep empty values, except the CITES licence number. Setting a CITES
+     * requirement also sets the item's CITES licence number; leaving out a CITES
+     * requirement the item showed clears it.
+     */
+    setItemRequirements: Item
     /**
      * Replace the account's document branding. The logo must be a PNG or JPEG
      * asset of this account whose upload is complete.
@@ -4227,6 +5225,13 @@ export interface Mutation {
      */
     setItemStatus: Item
     /**
+     * Set one lifecycle status on 1 to 1000 distinct items, for example moving unsold items to
+     * RETURN_TO_VENDOR or AVAILABLE. Accepts any valid status; transition rules are not enforced. Repeated
+     * ids count once. Item ids that are not found or are deleted are returned in skippedItemIds instead of
+     * failing the call.
+     */
+    setItemStatuses: SetItemStatusesPayload
+    /**
      * Set an item's cataloguing workflow status. The cataloguing workflow must be
      * enabled for the account, otherwise the mutation fails.
      */
@@ -4241,6 +5246,36 @@ export interface Mutation {
      * enabled for the account. Item ids that are not found or are deleted are returned in skippedItemIds instead of failing the call.
      */
     setPhotographyWorkflowStatuses: SetPhotographyWorkflowStatusesPayload
+    /**
+     * Set one cataloguing workflow status on 1 to 1000 item ids; repeated ids are applied once. The
+     * cataloguing workflow must be enabled for the account. Item ids that are not found or are deleted are
+     * returned in skippedItemIds instead of failing the call; items already at the status are unchanged.
+     */
+    setCataloguingWorkflowStatuses: SetCataloguingWorkflowStatusesPayload
+    /**
+     * Set one staff lead on 1 to 1000 item ids; repeated ids are applied once. The staff lead must be a
+     * member of the account's dashboard, otherwise the whole call fails. Item ids that are not found or
+     * are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    setItemStaffLeads: SetItemStaffLeadsPayload
+    /**
+     * Remove the staff lead from 1 to 1000 item ids; repeated ids are applied once. Item ids that are not
+     * found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    clearItemStaffLeads: ClearItemStaffLeadsPayload
+    /**
+     * Change the item type of 1 to 1000 item ids; repeated ids are applied once. Every attribute value is
+     * kept; values the new type has no field for are hidden and come back if the type is changed back.
+     * Each title, sub-title and description with text is kept as a typed-in override, so reverting the
+     * override shows the new type's template; an empty one takes the new type's template unless it was
+     * deliberately kept empty.
+     * Items whose values don't fit the new type, or whose appraisal copy couldn't be saved first, are
+     * listed in failures and keep their type, while the rest change. Item ids that are not found, are
+     * deleted or have no content yet are returned in skippedItemIds. The call can take up to a few
+     * minutes for many items. An error does not mean nothing changed: the call is safe to repeat, and
+     * items already on the type are left as they are.
+     */
+    changeItemTypes: ChangeItemTypesPayload
     /** Add specifications to an existing item. */
     addSpecifications: ItemSpecifications[]
     /** Create a consignment. */
@@ -4277,6 +5312,30 @@ export interface Mutation {
     setItemSiteLocation: Item
     /** Clear an item's site and location. No-op if the item has none set. */
     clearItemSiteLocation: Item
+    /**
+     * Place 1 to 1000 item ids at one site, and at a location in it when locationId is given; repeated
+     * ids are applied once. The location must belong to the site; a site or location that is not in the
+     * account or is archived fails the whole call. Item ids that are not found or are deleted are
+     * returned in skippedItemIds instead of failing the call.
+     */
+    setItemSiteLocations: SetItemSiteLocationsPayload
+    /**
+     * Clear the site and location of 1 to 1000 item ids; repeated ids are applied once. Item ids that are
+     * not found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    clearItemSiteLocations: ClearItemSiteLocationsPayload
+    /**
+     * Set one shipping profile on 1 to 1000 item ids; repeated ids are applied once. A profile
+     * that is not in the account or is archived fails the whole call. Item ids that are not
+     * found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    setItemShippingProfiles: SetItemShippingProfilesPayload
+    /**
+     * Remove the shipping profile from 1 to 1000 item ids; repeated ids are applied once. Item
+     * ids that are not found or are deleted are returned in skippedItemIds instead of failing
+     * the call.
+     */
+    clearItemShippingProfiles: ClearItemShippingProfilesPayload
     /** Add one or more consignors to a consignment. Existing consignors are ignored. */
     addConsignors: Consignment
     /** Remove one or more consignors from a consignment. Removing all is allowed. */
@@ -4417,6 +5476,38 @@ export interface Mutation {
      * assignee. Fails when userId is not a member of the account.
      */
     setConditionReportRequestAssignee: ConditionReportRequest
+    /**
+     * Log a condition report request staff took by phone, email or a third-party platform. When the
+     * requester (by email) already has an open request on the lot, the ask is added to it as a new message.
+     * Fails with a 404 error when the client or the lot is not in the account, and a 400 error when the
+     * contact details are blank, the client has no email, the lot is in a Dutch sale, the sale or lot has
+     * closed or is being processed, or the request already holds its maximum of 20 messages.
+     */
+    createConditionReportRequest: CreateConditionReportRequestPayload
+    /**
+     * Set the status of the condition report requests staff are responding to, 1 to 100 ids. All or
+     * nothing: an unknown id fails with a 404 error, and reopening a request whose requester already has
+     * another open request on the lot fails with a 400 error; nothing is changed in either case.
+     * Requests already in the status are returned unchanged. Returns the requests in the order of ids,
+     * a repeated id once.
+     */
+    setConditionReportRequestsStatus: ConditionReportRequest[]
+    /**
+     * Reply to open condition report requests on one lot, 1 to 100 ids. The requests are marked REPLIED with
+     * the staff member as the replier, then each requester is emailed the lot's number, title and subtitle
+     * with a link to the lot on the house's website. The emails are queued and sent in the background.
+     * Generate replyId once per reply, and retry with the same replyId and the same ids: a retry never
+     * emails a requester twice, queues the emails again when the first attempt could not (it still needs the
+     * lot's content), and returns the requests as they are now. A replyId already used for other requests,
+     * a subset or a superset included, fails with a 409 error and sends nothing.
+     * Fails with a 404 error when a request, the sale or the lot is not in the account, and a 400 error when
+     * the requests are on more than one lot, a request has already been replied to (also when another staff
+     * member replies first), the lot is in a Dutch sale, the sale or lot has closed or is being processed, or
+     * the house has not set up the condition report reply email. Nothing is sent or changed in those cases.
+     * When the reply is recorded but its emails may not have been queued, the error says so; retry with the
+     * same replyId. Returns the requests in the order of ids, a repeated id once.
+     */
+    replyToConditionReportRequests: ConditionReportRequest[]
     /** Replace the appointment booking settings. */
     setAppointmentSettings: AppointmentSettings
     /**
@@ -4483,6 +5574,31 @@ export interface Mutation {
      * result and does not stop the others.
      */
     sendPresaleAdvices: SendPresaleAdvicesResult
+    /**
+     * Render a consignor's post-sale advice for a sale as a DRAFT without recording a revision.
+     * Without consignmentId it is the advice covering the consignor's consignments that are not
+     * reported separately; with it, the advice covering that consignment. Each item shows its hammer
+     * price, its private treaty price, or Unsold. The sale must be closed; an ended live sale is not
+     * closed until it is closed explicitly. Fails when the sale does not exist, has not closed or has
+     * no date, the account has no currency set up, or no advice matches.
+     */
+    previewPostsaleAdvice: DocumentDownload
+    /**
+     * Generate post-sale advices for a sale, giving each item's hammer price, its private treaty
+     * price, or Unsold. Each advice gets a new GENERATED revision that supersedes the previous one,
+     * except an advice whose items, results and document are unchanged since its GENERATED revision:
+     * that revision is returned as is and no new one is made. Nothing is emailed. The sale must be
+     * closed; an ended live sale is not closed until it is closed explicitly.
+     * Fails when the sale does not exist, has not closed or has no date, or the account has no
+     * currency set up. Without branding the advices are unbranded.
+     */
+    generatePostsaleAdvices: GeneratePostsaleAdvicesResult
+    /**
+     * Email post-sale advices to their main consignors with the document attached, and mark
+     * each SENT once its email went out. An advice that cannot be sent is reported in its
+     * result and does not stop the others.
+     */
+    sendPostsaleAdvices: SendPostsaleAdvicesResult
     /** Enable/disable offers on an item and set or clear its auto-accept threshold. */
     setItemOfferConfig: ItemOfferConfig
     /**
@@ -4542,6 +5658,13 @@ export interface Mutation {
     updateDutchSaleItem: DutchSaleItem
     /** Add a currently existing item to a sale. */
     addItemToSale: SaleItem
+    /**
+     * Add up to 100 existing items to one sale, in the order given.
+     * Items that can't be added are returned in failures with a reason, and the rest are still added.
+     * The whole call fails, adding nothing, for an empty list, more than 100 items, a repeated itemId,
+     * a negative startingBid or estimate, or a sale that doesn't exist in this account.
+     */
+    addItemsToSale: AddItemsToSalePayload
     /** Update item associated with a sale. */
     updateItemForSale: SaleItem
     /**
@@ -4558,11 +5681,20 @@ export interface Mutation {
     syncSchemaDataToSaleItem: ContentDiff
     /**
      * @deprecated use syncContent with direction PROMOTE_TO_ITEM
-     * Copy public schemaData from one of an item's sale items back onto the inventory item. Returns the recomputed diff.
+     * Copy schemaData, private fields included, from one of an item's sale items back onto the inventory item. Returns the recomputed diff.
      */
     syncSchemaDataFromSaleItem: ContentDiff
     /** Copy schemaData (and schemaId) from an inventory item to one of its product variants. Returns the recomputed diff. */
     syncSchemaDataToProductVariant: ContentDiff
+    /**
+     * Highlight or un-highlight 1 to 1000 lots of a sale. Highlighting adds lots after the sale's
+     * current highlights in catalogue order; lots already highlighted keep their place. A sale can
+     * have at most 100 highlighted lots: a highlight that would go past that fails and changes
+     * nothing. Removing a highlight leaves the other highlights in their order. Ids not found as
+     * lots of the sale are returned in skippedItemIds; the call fails as a whole for a sale outside
+     * the account or a malformed id.
+     */
+    setSaleItemsHighlight: SetSaleItemsHighlightPayload
     /**
      * Reorder highlighted items for a sale. Atomically updates positions for all
      * highlighted items based on the order of item IDs in the input.
@@ -4580,6 +5712,11 @@ export interface Mutation {
      * can no longer see or bid on it, and it counts toward no results or totals.
      */
     setSaleItemStatus: SaleItem
+    /**
+     * Sets, replaces or clears the amendment to an item in a sale. Blank text clears it.
+     * Returns the sale item with its current amendment.
+     */
+    setSaleItemAmendment: SaleItem
     /** Remove an item from the sale. This will not delete the item completely. */
     removeItemFromSale: Sale
     /** Create an API key, that can access all functions in the API on behalf of the account. */
@@ -4598,15 +5735,16 @@ export interface Mutation {
      * Revoke the API key by id.
      */
     revokeApiToken: Scalars['Boolean']
-    /** Bid on behalf of a user */
+    /** Bid on behalf of a user. Not available to API keys on basta.app accounts. */
     bidOnBehalf: Bid
     /**
      * @deprecated Use bidOnBehalf with type as MAX
-     * Max bid on behalf of a user
+     * Max bid on behalf of a user. Not available to API keys on basta.app accounts.
      */
     maxBidOnBehalf: Bid
     /** Cancel the latest bid on item (including reactive bids that were placed as a side-effect) */
     cancelLatestBidOnItem: CanceledLatestBidOnItem
+    /** Set the user a bid belongs to. Not available to API keys on basta.app accounts. */
     setUserIdOnBid: Bid
     /** Create and sign a token that can be used to bid on behalf of a user (unique user id needs to be provided) */
     createBidderToken: BidderToken
@@ -4745,6 +5883,18 @@ export interface Mutation {
     addTagToUser: Tag
     /** Remove tag from a user */
     removeTagFromUser: Scalars['Boolean']
+    /** Set the trust level of 1 to 1000 clients. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersTrustLevel: SetUsersTrustLevelPayload
+    /** Mark or unmark 1 to 1000 clients as VIP. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersVip: SetUsersVipPayload
+    /** Set the client lead of 1 to 1000 clients; the lead must be staff on the account. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersClientLead: SetUsersClientLeadPayload
+    /** Remove the client lead from 1 to 1000 clients. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    clearUsersClientLead: ClearUsersClientLeadPayload
+    /** Add a tag to 1 to 1000 clients, creating the tag if needed. Safe to repeat. An invalid id fails the whole call. */
+    addTagToUsers: AddTagToUsersPayload
+    /** Remove a tag from 1 to 1000 clients and from any client sharing their identity. Safe to repeat. An invalid id fails the whole call. */
+    removeTagFromUsers: RemoveTagFromUsersPayload
     /** Block a user from participating in sales */
     blockUser: User
     /** Unblock a user, allowing them to participate in sales again */
@@ -4768,6 +5918,11 @@ export interface Mutation {
      * Idempotent: re-linking an existing connection is a no-op.
      */
     linkImageById: ImageWithAssociations
+    /**
+     * Mark one item or lot image private or public. Returns NOT_FOUND when the image is not linked
+     * to the item or lot in that list.
+     */
+    setImagePrivate: Image
     /**
      * Link an existing image (by client-assigned externalId) to one or more resources without re-uploading.
      * Same error semantics as linkImageById.
@@ -4842,12 +5997,16 @@ export interface Mutation {
     createOrder: PaymentOrder
     /**
      * Create an order line for a payment order. Refused unless the order is
-     * DRAFT or OPEN.
+     * DRAFT or OPEN. Omit `itemId` to add a charge line, a named line for
+     * charges to the order as a whole: it has an amount of 0 and 1 to 20 `fees`,
+     * each picked from an enabled buyer's premium in the order's currency with
+     * `buyerPremiumId` and an amount above 0.
      */
     createOrderLine: OrderLine
     /**
      * Update an order line for a payment order. Refused unless the order is
-     * DRAFT or OPEN.
+     * DRAFT or OPEN. On a charge line (a line with no item) the fees must each
+     * carry a `buyerPremiumId` and replace the current list; the amount stays 0.
      */
     updateOrderLine: OrderLine
     /**
@@ -4890,6 +6049,22 @@ export interface Mutation {
      * cancelled order, and on an order with no issued invoice.
      */
     reopenOrder: PaymentOrder
+    /**
+     * Calculate the tax of one order again from its lines and the account's
+     * current tax settings and codes. Set `tax` to true; with nothing set the
+     * mutation is refused. Refused on an order whose invoice is issued: reopen it
+     * first. A problem that stops the tax from being resolved is returned in
+     * `taxProblem`, not as an error. Setting `fees` is refused: fee
+     * recalculation is not available yet.
+     */
+    recalculateOrder: PaymentOrder
+    /**
+     * Calculate the tax of the account's open orders again, optionally only those
+     * of one sale. Orders with an issued invoice are skipped. One call handles a
+     * bounded number of orders; while `next` is not null, call again with
+     * `after` set to it.
+     */
+    recalculateOrders: RecalculateOrdersResult
     /**
      * Record an invoice made in another system on the order: its id, link and
      * due date there.
@@ -4980,27 +6155,49 @@ export interface Mutation {
      * A Customer Session allows you to grant Stripe's frontend SDKs (like Stripe.js) client-side access control over a Customer.
      */
     createUserPaymentProviderSession: UserPaymentProviderSession
+    /**
+     * Make one of a user's saved cards their default. Only signed-in dashboard users may
+     * call this; API keys are refused. Errors with NOT_FOUND or INVALID_ARGUMENT when the
+     * card is not one of the user's cards.
+     */
+    setUserDefaultPaymentMethod: PaymentMethod
+    /**
+     * Remove one of a user's saved cards. A removed card cannot be restored; the user has to
+     * add it again. Removing a card that is already removed succeeds while the card is still
+     * known for the user; a card that is no longer known at all is answered with NOT_FOUND.
+     * Only signed-in dashboard users may call this; API keys are refused. Errors with
+     * NOT_FOUND when the card is not one of the user's cards.
+     */
+    removeUserPaymentMethod: RemoveUserPaymentMethodPayload
     /** Returns session credentials for the payment provider for an account, e.g. Stripe Account Session. */
     createPaymentProviderSession: PaymentProviderSession
     /**
      * Add a role to a dashboard user in the account.
      * If the user already has this role, the operation is idempotent.
+     * Adding the OWNER role requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused for OWNER, which is only accepted over HTTP POST.
      */
     addDashboardUserRole: DashboardUserRoleAssignment[]
     /**
      * Remove a role from a dashboard user in the account.
      * Cannot remove the last OWNER from an account.
+     * Removing the OWNER role requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused for OWNER, which is only accepted over HTTP POST.
      */
     removeDashboardUserRole: DashboardUserRoleAssignment[]
     /**
      * Associate a user to the account.
      * Assigns a default OWNER role unless a specific role is provided.
+     * Omitting the role, or passing OWNER, requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused in that case, which is only accepted over HTTP POST.
      */
     associateUserToAccount: DashboardMember
     /**
      * Disassociate a user from the account.
      * Removes all their roles and the account association.
      * Cannot disassociate the last OWNER.
+     * Disassociating a user who holds OWNER requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused in that case, which is only accepted over HTTP POST.
      */
     disassociateUserFromAccount: Scalars['Boolean']
     /** Create a new category. */
@@ -5132,6 +6329,28 @@ export interface Mutation {
      * applies there. A lot whose premiums are fixed cannot be changed.
      */
     deleteBuyerPremiumAtScope: BuyerPremium
+    /**
+     * Create an aggregator fee for one of the account's platforms, in one
+     * currency. It charges nothing until its bands are set with
+     * setAggregatorFeeBands.
+     */
+    createAggregatorFee: AggregatorFee
+    /** Replace a fee's label, calculation, bounds, codes and VAT setting. */
+    updateAggregatorFee: AggregatorFee
+    /** Enable or disable a fee. Fees are disabled rather than deleted. */
+    setAggregatorFeeStatus: AggregatorFee
+    /** Replace a fee's ladder. */
+    setAggregatorFeeBands: AggregatorFee
+    /**
+     * Set what a fee does at one level. Returns the fee with that level's
+     * scopeOverride.
+     */
+    setAggregatorFeeAtScope: AggregatorFee
+    /**
+     * Remove what a fee does at one level, so the fee's own settings apply
+     * there again.
+     */
+    deleteAggregatorFeeAtScope: AggregatorFee
     /** Add an accounting code. */
     createAccountCode: AccountCode
     /** Rename an accounting code. The code itself cannot be changed. */
@@ -5154,13 +6373,30 @@ export interface Mutation {
      * invoices are not issued through Basta.
      */
     upsertTaxSettings: UpsertTaxSettingsPayload
-    /** Set the tax codes for lots of one item type. */
+    /**
+     * Set tax codes for one scope, either item types or items: up to 500 entries,
+     * each listed once. All or nothing: if one entry is refused, none are set.
+     * Returns what was set, in the order given.
+     */
+    setTaxCodes: TaxCodesSet
+    /**
+     * @deprecated Use setTaxCodes with itemTypes.
+     * Set the tax codes for lots of one item type.
+     */
     setItemTypeTaxDefault: ItemTypeTaxDefault
     /**
+     * @deprecated Use deleteTaxCodes with itemTypeIds.
      * Remove an item type's tax codes, so its lots use the account's defaults.
      * Returns true once removed.
      */
     deleteItemTypeTaxDefault: Scalars['Boolean']
+    /**
+     * Remove tax codes for one scope, either item types or items: up to 500
+     * entries, each listed once. Entries without codes are skipped. This applies
+     * to statements not yet issued; an invoice already issued keeps its tax, even
+     * when reissued, until another code is set. Returns true once removed.
+     */
+    deleteTaxCodes: Scalars['Boolean']
     /**
      * Issue a draft statement: assign its number and fix the consignor's name and
      * address as printed. Issuing a statement that is already issued returns it
@@ -5217,17 +6453,56 @@ export interface Mutation {
      */
     setStatementLineDescription: Statement
     /**
+     * Hold a draft or issued statement so it is not paid out. It can still be
+     * edited and issued. A statement held only by a consignment is held again by
+     * the user, with the reason. A statement a user has already held returns it
+     * unchanged. Rejected while the statement's sale has not closed.
+     */
+    holdStatement: Statement
+    /**
+     * Release a held statement, lifting every hold on it, by users and by
+     * consignments. Releasing a statement that is not held returns it unchanged.
+     * Rejected while the statement's sale has not closed.
+     */
+    releaseStatementHold: Statement
+    /**
+     * Record that the consignor was paid the amount payable on an issued statement:
+     * the total of its released items not yet paid out, plus the signed
+     * `statementChargesOutstanding`, never below 0. Rejected on a draft, while the statement is held, when no released item is
+     * left to pay, and when `expectedAmount` is not the amount payable now. Each
+     * item is paid out once, even when it is on more than one statement.
+     */
+    recordStatementPayout: Statement
+    /**
+     * Void a payout recorded by mistake, with a reason. Its lines can be paid
+     * again and the statement charges it settled are outstanding again. Rejected
+     * when the payout is already voided or is not one of the statement's.
+     */
+    voidStatementPayout: Statement
+    /**
      * Record money received against the order. The payment that covers the total
      * marks it PAID. Refused on an order with no issued invoice and when the
      * amount is more than `amountDue`.
      */
     recordOrderPayment: PaymentOrder
     /**
+     * Delete a payment recorded by hand against the order. Deleting a payment that
+     * leaves the order no longer paid in full returns it to invoice issued. Refused
+     * for a payment taken by a payment provider, when a payment provider completed the invoice
+     * or its money would still cover the total (refund it there instead), when the
+     * order was marked paid outside the invoice, and on a withdrawn invoice.
+     */
+    deleteOrderPayment: PaymentOrder
+    /**
      * Set the account's invoice defaults. Invoices already issued keep what they
      * printed.
      */
     upsertInvoiceSettings: InvoiceSettings
-    /** Set or clear an item's Artist's Resale Right flag. */
+    /**
+     * Set or clear an item's Artist's Resale Right flag.
+     * The call can return an error after the change is saved, when search could not be told;
+     * repeating it is safe and refreshes search.
+     */
     setItemArr: Item
     /**
      * Set or clear a lot's Artist's Resale Right flag. Rejected once the lot has
@@ -5261,6 +6536,103 @@ export interface Mutation {
      * `resource already exists` if text messages are already set up.
      */
     createTwilioNotificationIntegration: TwilioNotificationIntegration
+    /**
+     * Connect an account to ATG's Global Auction Platform. A username and password
+     * are checked with the platform first; an API key is saved unverified, so
+     * `verifiedAt` stays null. Fails with `resource already exists` if the
+     * account is already connected to ATG, and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if ATG is not enabled for the account, or reason
+     * `AGGREGATOR_CREDENTIALS_INVALID` if the platform rejects the credentials.
+     */
+    createAtgAggregatorIntegration: AtgAggregatorIntegration
+    /**
+     * Change an account's ATG settings. Only the fields given on the input are
+     * changed, so at least one field must be given. Fails with `not found` if the
+     * account is not connected to ATG, and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if ATG is not enabled for the account. Use
+     * `rotateAtgAggregatorIntegrationCredentials` to replace the credentials.
+     */
+    updateAtgAggregatorIntegration: AtgAggregatorIntegration
+    /**
+     * Replace the credentials an account's ATG integration signs in with. The new
+     * credentials are checked with the platform first when they are a username and
+     * password; an API key is saved unverified and clears `verifiedAt`. Nothing else
+     * about the integration changes. Fails with `not found` if the account is not connected to
+     * ATG, and with `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if ATG
+     * is not enabled for the account, or `AGGREGATOR_CREDENTIALS_INVALID` if the
+     * platform rejects the credentials.
+     */
+    rotateAtgAggregatorIntegrationCredentials: AtgAggregatorIntegration
+    /**
+     * Start or stop syncing a sale to an aggregator platform. Once started, the sale
+     * is sent when it is published and has no blocking issues; if it already is, it
+     * is sent shortly after. The returned state is `QUEUED` until the sync has run.
+     * Turning syncing on fails with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for the account, or
+     * `AGGREGATOR_NOT_CONFIGURED` if the account is not connected to it. Turning it
+     * off works even when the platform is no longer enabled. An internal server
+     * error with reason `AGGREGATOR_SYNC_NOT_QUEUED` means the choice was saved but
+     * the sync could not be queued; send it again.
+     */
+    setSaleAggregatorSync: AggregatorSaleSync
+    /**
+     * Send a sale to an aggregator platform again now. Items that are not on the
+     * platform yet, or failed, are sent; the sale and items already on the platform
+     * are updated when they changed since they were last sent. A resync does not
+     * change the sale's currency on the platform, and does not remove or reorder
+     * images already sent. Fails with `precondition failed` and
+     * reason `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for the account,
+     * or `AGGREGATOR_SYNC_DISABLED` if syncing is not turned on for the sale. An
+     * internal server error with reason `AGGREGATOR_SYNC_NOT_QUEUED` means the sync
+     * could not be queued; send it again.
+     */
+    resyncSaleAggregator: AggregatorSaleSync
+    /**
+     * Link a winner of a sale's aggregator results to a client of the account, or
+     * remove the link when `clientUserId` is null. A link replaces the email match,
+     * so the winner reads `MATCHED` with reason `LINKED_BY_HOUSE`, and it is kept
+     * when the results are read again. Blocked clients can be linked. Returns the
+     * winner as the results now show it. Fails with `not found` if the sale has no
+     * results, the winner is not in them, or the client is not in the account, with
+     * `invalid argument` if `clientUserId` is not a client id, and with
+     * `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if the platform is
+     * not enabled for the account. Unlinking a winner that is no longer in the
+     * results still removes its link before failing with `not found`.
+     */
+    setAggregatorWinnerClient: AggregatorSaleWinner
+    /**
+     * Create a client of the account from a winner of a sale's aggregator results,
+     * with the winner's email and name, and link the winner to it. The email is
+     * unverified and the client is not emailed. If exactly one client already has
+     * the email, the winner is linked to that client and nothing is created. A
+     * winner that already has a client is returned unchanged. Returns the winner as
+     * the results now show it. Fails with `not found` if the sale has no results or
+     * the winner is not in them, and with `precondition failed` and reason
+     * `AGGREGATOR_WINNER_NO_EMAIL` if the winner has no email,
+     * `AGGREGATOR_WINNER_EMAIL_IN_USE` if several clients have the email or another
+     * login holds it (if another request has just created a client with the email,
+     * sending again links the winner to it), `AGGREGATOR_CLIENT_CREATE_UNSUPPORTED`
+     * if the account cannot create clients this way, or `AGGREGATOR_NOT_ENABLED` if
+     * the platform is not enabled for the account.
+     */
+    createClientFromAggregatorWinner: AggregatorSaleWinner
+    /**
+     * Read a platform's results files for a sale, compare them with Basta and
+     * replace the sale's stored results for that platform. Links between winners
+     * and clients are kept. `.xls`, `.xlsx` and `.csv` files are read, told apart by
+     * content; a CSV is UTF-8 with commas or semicolons between fields, and a
+     * workbook is read from its first sheet only. Fails with `invalid argument` and reason
+     * `AGGREGATOR_RESULTS_FILE_INVALID` if a file cannot be read, with the
+     * extensions `file` (1-based position), `fileName`, `row`, `column` and
+     * `problem` saying where and what; with `invalid argument` if the platform is
+     * `ATG`, whose results are read from ATG; with `not found` if the sale is not in
+     * the account; and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` or `AGGREGATOR_PLATFORM_UNAVAILABLE` if the platform
+     * is not enabled for the account. Fails with `too many requests` while another
+     * import is being read; send it again shortly. A failed import keeps the
+     * previous results.
+     */
+    importAggregatorSaleResults: AggregatorSaleResults
     /**
      * Configure what one notification sends on one channel, replacing that channel
      * wholesale and leaving the others untouched. Fails unless the account has an
@@ -5342,6 +6714,11 @@ export interface Mutation {
     setWorkflowScheduleOffsets: WorkflowScheduleOffsets
     /** Updates the account's cataloguing workflow configuration and returns the resulting settings. */
     updateWorkflowSettings: UpdateWorkflowSettingsPayload
+    /**
+     * Turns changes by AI assistants (the Basta MCP connector) on or off for the account. Only an owner
+     * signed in to the dashboard may call it; admins, API keys and AI assistants are refused.
+     */
+    updateAiAssistantSettings: UpdateAiAssistantSettingsPayload
     /** Sets or clears one per-sale key-date override. A non-null overrideDate sets/upserts the override; a null overrideDate clears it so the date reverts to the account-computed value. */
     setSaleWorkflowDateOverride: Sale
     /**
@@ -5395,6 +6772,13 @@ export interface Mutation {
      * DRAFT watermark.
      */
     generatePhoneClerkSheet: DocumentDownload
+    /**
+     * The auctioneer's book for the sale: every lot that is not hidden, five to a landscape page, with its
+     * details, estimate, reserve, top three book bids and phone lines, and blank paddle and hammer columns.
+     * A withdrawn lot prints marked WITHDRAWN without bids or phone lines; excludeWithdrawn leaves them out.
+     * The link expires and the book is not kept, so print again when bids change.
+     */
+    generateAuctioneersBook: DocumentDownload
     /** Create a new affiliate for an account. The affiliate is created in an active state. */
     createAffiliate: Affiliate
     /** Update an existing affiliate. Only fields present on the input are changed. */
@@ -5544,7 +6928,7 @@ export interface NotificationEmailSender {
 
 
 /** What a notification is about. The pair (`event`, `audience`) identifies it. */
-export type NotificationEvent = 'BID_CONFIRMATION' | 'BID_CONFIRMATION_OUTBID' | 'OUTBID' | 'AUTO_BID_PLACED' | 'SALE_REGISTRATION_PENDING' | 'SALE_REGISTRATION_ACCEPTED' | 'SALE_REGISTRATION_REJECTED' | 'SALE_ITEM_REGISTRATION_PHONE' | 'SALE_ITEM_WON' | 'SALE_ABOUT_TO_CLOSE' | 'CONSIGNOR_SALE_ITEM_OPENED' | 'CONSIGNOR_SALE_ABOUT_TO_CLOSE' | 'CONSIGNOR_SALE_ITEM_RESERVE_MET' | 'CONSIGNOR_SALE_ITEM_RESERVE_NOT_MET' | 'CONSIGNOR_SALE_ITEM_SOLD' | 'BUY_NOW_PRICE_REDUCED' | 'OFFER_PLACED_CONFIRMATION' | 'OFFER_RECEIVED' | 'OFFER_COUNTERED' | 'OFFER_REJECTED' | 'OFFER_WITHDRAWN' | 'DIRECT_SELL_WON' | 'DIRECT_SELL_SOLD' | 'CONSIGNOR_CONTRACT_SIGNING_REQUEST' | 'CONSIGNOR_PRESALE_ADVICE' | 'CONSIGNOR_PROPERTY_RECEIPT' | 'VALUATION_REQUEST_RECEIVED' | 'APPOINTMENT_REQUESTED' | 'IDENTITY_EMAIL_VERIFICATION' | 'IDENTITY_PASSWORD_RECOVERY' | 'IDENTITY_LOGIN_CODE' | 'IDENTITY_REGISTRATION_CODE'
+export type NotificationEvent = 'BID_CONFIRMATION' | 'BID_CONFIRMATION_OUTBID' | 'OUTBID' | 'AUTO_BID_PLACED' | 'SALE_REGISTRATION_PENDING' | 'SALE_REGISTRATION_ACCEPTED' | 'SALE_REGISTRATION_REJECTED' | 'SALE_ITEM_REGISTRATION_PHONE' | 'SALE_ITEM_WON' | 'SALE_ABOUT_TO_CLOSE' | 'CONSIGNOR_SALE_ITEM_OPENED' | 'CONSIGNOR_SALE_ABOUT_TO_CLOSE' | 'CONSIGNOR_SALE_ITEM_RESERVE_MET' | 'CONSIGNOR_SALE_ITEM_RESERVE_NOT_MET' | 'CONSIGNOR_SALE_ITEM_SOLD' | 'BUY_NOW_PRICE_REDUCED' | 'OFFER_PLACED_CONFIRMATION' | 'OFFER_RECEIVED' | 'OFFER_COUNTERED' | 'OFFER_REJECTED' | 'OFFER_WITHDRAWN' | 'DIRECT_SELL_WON' | 'DIRECT_SELL_SOLD' | 'CONSIGNOR_CONTRACT_SIGNING_REQUEST' | 'CONSIGNOR_PRESALE_ADVICE' | 'CONSIGNOR_POSTSALE_ADVICE' | 'CONSIGNOR_PROPERTY_RECEIPT' | 'CONSIGNOR_VALUATION_REQUEST_CONFIRMATION' | 'VALUATION_REQUEST_RECEIVED' | 'APPOINTMENT_REQUESTED' | 'CONDITION_REPORT_REPLY' | 'INVOICE_ISSUED' | 'IDENTITY_EMAIL_VERIFICATION' | 'IDENTITY_PASSWORD_RECOVERY' | 'IDENTITY_LOGIN_CODE' | 'IDENTITY_REGISTRATION_CODE'
 
 
 /**
@@ -5709,13 +7093,26 @@ export interface OrderLine {
     sellerFees: OrderLineFee[]
     /** Fees Basta charges on this line. Empty when it charges none. */
     platformFees: OrderLinePlatformFee[]
-    /** Item associated with the order line. */
+    /**
+     * Item associated with the order line. Null on a charge line: a line for
+     * charges to the order as a whole, with an amount of 0 and its `fees` carrying
+     * the charges.
+     */
     item: (SaleItemOrItem | null)
     /**
-     * The tax frozen on this line's hammer by the order's invoice. Null until an
-     * invoice is issued through Basta, for an invoice recorded from another
-     * system, when the house charges no tax, for a cancelled order, and for a
-     * line added since the invoice was last published.
+     * Item requirements ticked on the line's item now, as Item.requirements returns them.
+     * Empty on a charge line or when the item no longer exists. Null, with an error on this
+     * field, when they cannot be read, so the rest of the order still loads. A lot's
+     * SaleItem.requirements is instead the copy frozen at close. A requirement with purpose
+     * WORK_OF_ART or GUN_LICENCE means the item needs that check before release;
+     * InvoiceBanner.requirementPurposes is the search index's copy of the same for the list.
+     */
+    itemRequirements: (ItemRequirementAssignment[] | null)
+    /**
+     * The tax on this line's hammer. The invoice issued from the order carries
+     * the same figure. Null until the order's tax is calculated, when the house
+     * charges no tax on the hammer, and when the tax could not be resolved (see
+     * `PaymentOrder.taxProblem`).
      */
     tax: (AppliedTax | null)
     __typename: 'OrderLine'
@@ -5738,11 +7135,15 @@ export interface OrderLineFee {
     /** Is system defined, cannot be edited. */
     isSystemDefined: Scalars['Boolean']
     /**
-     * The tax frozen on this fee by the order's invoice. Null until an invoice is
-     * issued through Basta, for an invoice recorded from another system, when the
-     * house charges no tax, for a cancelled order, in `sellerFees`, and for a fee
-     * the invoice cannot match: one added since the invoice was last published,
-     * or one of several fees of the same name changed by an edit.
+     * The buyer's premium this fee was picked from. Set only on the fees of a
+     * charge line (a line with no item); null otherwise.
+     */
+    buyerPremiumId: (Scalars['ID'] | null)
+    /**
+     * The tax on this fee. The invoice issued from the order carries the same
+     * figure. Null until the order's tax is calculated, when the house charges no
+     * tax on the fee, when the tax could not be resolved (see
+     * `PaymentOrder.taxProblem`), and in `sellerFees`.
      */
     tax: (AppliedTax | null)
     __typename: 'OrderLineFee'
@@ -5763,19 +7164,37 @@ export interface OrderLinePlatformFee {
 export type OrderLineType = 'BidAmount' | 'DirectSale'
 
 
-/** Money the house received against an order. */
+/**
+ * Money received against an order, or given back to the buyer: recorded by the
+ * house, or paid or refunded by card online.
+ */
 export interface OrderPayment {
     id: Scalars['ID']
-    /** Minor units. */
+    /** Minor units, positive. `kind` says whether it was received or given back. */
     amount: Scalars['Int']
+    kind: OrderPaymentKind
+    method: OrderPaymentMethod
+    /** Only SUCCEEDED rows count toward `amountPaid` and `amountRefunded`. */
+    status: OrderPaymentStatus
     /** YYYY-MM-DD the money was received. */
     receivedOn: Scalars['String']
-    /** Bank reference or note, as entered. */
+    /** Reference or note, e.g. a bank or card-terminal reference. */
     reference: (Scalars['String'] | null)
     /** UTC RFC3339 date and time the payment was recorded. */
     createdAt: Scalars['String']
+    /**
+     * True when an operator recorded this payment rather than a payment provider;
+     * only these can be deleted.
+     */
+    recordedByHand: Scalars['Boolean']
     __typename: 'OrderPayment'
 }
+
+export type OrderPaymentKind = 'PAYMENT' | 'REFUND'
+
+export type OrderPaymentMethod = 'BANK_TRANSFER' | 'CARD' | 'CASH' | 'OTHER'
+
+export type OrderPaymentStatus = 'PENDING' | 'SUCCEEDED' | 'FAILED'
 
 export type OrderStatus = 'DRAFT' | 'OPEN' | 'CANCELLED' | 'INVOICE_ISSUED' | 'PAID'
 
@@ -5937,35 +7356,91 @@ export interface PaymentOrder {
      * `invoiceSettings`.
      */
     paymentTermsDays: (Scalars['Int'] | null)
-    /** Hammer plus buyer fees over all lines, in minor units. */
+    /**
+     * Hammer plus buyer fees over all lines, before tax, in minor units. The
+     * total including tax is `total + taxTotal`.
+     */
     total: Scalars['Int']
     /**
-     * All tax on the order's invoice, in minor units. Zero until an invoice is
-     * issued through Basta, and when the house charges no tax.
+     * Sum of the lots' hammer prices on the order's invoice, in minor units. Zero
+     * until an invoice is issued through Basta.
+     */
+    hammerTotal: Scalars['Int']
+    /**
+     * All fees charged to the buyer on the order's invoice, in minor units,
+     * excluding tax: the buyer's premium plus any platform fee the buyer pays.
+     * Zero until an invoice is issued through Basta.
+     */
+    feesTotal: Scalars['Int']
+    /**
+     * The buyer's premium on the order's invoice, in minor units, excluding tax.
+     * Part of `feesTotal`. Null until an invoice is issued through Basta, and for
+     * some invoices issued before this figure was available.
+     */
+    buyersPremiumTotal: (Scalars['Int'] | null)
+    /**
+     * All tax on the order, in minor units. It is recalculated when the order's
+     * lines change, and the invoice issued from the order carries the same
+     * figure. Zero until the tax is calculated (see `taxedAt`), while
+     * `taxProblem` is set, and when the house charges no tax. For an order
+     * invoiced before tax was stored on orders, it is the invoice's figure.
      */
     taxTotal: Scalars['Int']
     /**
-     * The VAT shown separately on the order's invoice, one entry per tax code
-     * name, treatment and rate, in the order they first appear. Empty until an
-     * invoice is issued through Basta, and when none is shown separately.
+     * The VAT shown separately on the order, one entry per tax code name,
+     * treatment and rate, in the order they first appear. Empty until the tax is
+     * calculated, and when none is shown separately.
      */
     taxBands: TaxBand[]
     /**
      * The part of `taxTotal` included in fees under the margin scheme and not
-     * shown separately, in minor units. The order's printed invoice includes it
-     * in the fees and never shows it as VAT.
+     * shown separately, in minor units. The printed invoice includes it in the
+     * fees and never shows it as VAT.
      */
     taxInLieuTotal: Scalars['Int']
     /**
-     * True when some lot on the order's invoice is sold under the margin scheme.
-     * The PDF then says so.
+     * True when some lot on the order is sold under the margin scheme. The
+     * invoice PDF then says so.
      */
     marginScheme: Scalars['Boolean']
-    /** Minor units received against the order. */
+    /**
+     * When the order's tax was last calculated. Null when it never was; then
+     * `recalculateOrder` calculates it.
+     */
+    taxedAt: (Scalars['Time'] | null)
+    /**
+     * Why the order's tax could not be resolved, for example a lot with no tax
+     * code. Null when it could, or was never calculated. Fix the cause, then
+     * run `recalculateOrder`. An order with a problem cannot be published.
+     */
+    taxProblem: (Scalars['String'] | null)
+    /**
+     * True when the tax settings or tax codes changed since the order's tax was
+     * calculated. Run `recalculateOrder` before publishing; a stale order cannot
+     * be published.
+     */
+    taxStale: Scalars['Boolean']
+    /** What changed, when `taxStale` is true. Null otherwise. */
+    taxStaleReason: (Scalars['String'] | null)
+    /**
+     * Minor units received against the order, net of refunds. Before an invoice
+     * is issued through Basta: `total` when the order was paid outside Basta,
+     * else zero.
+     */
     amountPaid: Scalars['Int']
-    /** `total` less `amountPaid`, in minor units. */
+    /**
+     * Owed on the order's issued invoice, tax included, less the payments
+     * received, in minor units. Before an invoice is issued: `total`, before tax.
+     * Zero for a cancelled order, and for an order paid outside Basta. A refund
+     * does not add to it.
+     */
     amountDue: Scalars['Int']
-    /** Money received against the order, oldest first. */
+    /** Minor units given back to the buyer. */
+    amountRefunded: Scalars['Int']
+    /**
+     * Payments and refunds against the order, oldest first, including ones still
+     * settling or that failed.
+     */
     payments: OrderPayment[]
     /** PaymentID set if payment has been made on invoice */
     paymentId: (Scalars['String'] | null)
@@ -6224,6 +7699,82 @@ export type PlatformFeeChargedTo = 'BUYER' | 'SELLER'
 
 
 /**
+ * One revision of a post-sale advice: the letter that tells a consignor the result of each of
+ * their items in a closed sale: its hammer price, its private treaty price, or Unsold. A main consignor gets one
+ * advice per sale covering all their consignments in it, and a separate advice for each
+ * consignment that is reported separately. Withdrawn items are left out.
+ */
+export interface PostsaleAdvice {
+    id: Scalars['ID']
+    saleId: Scalars['String']
+    /** The main consignor the advice is addressed to. */
+    consignor: Consignor
+    /** The consignments whose items the advice lists. */
+    consignments: Consignment[]
+    /** Whether the advice covers a single consignment that is reported separately. */
+    reportedSeparately: Scalars['Boolean']
+    /** 1 for the first revision, increasing by one each time the advice is generated again. */
+    revision: Scalars['Int']
+    status: PresaleAdviceStatus
+    /** Suggested file name of the document. */
+    filename: Scalars['String']
+    generatedAt: Scalars['Time']
+    /** Id of the user that generated this revision. */
+    generatedBy: Scalars['String']
+    /** When this revision was last emailed. Kept when the revision is superseded. */
+    sentAt: (Scalars['Time'] | null)
+    /** Id of the user that last sent this revision. */
+    sentBy: (Scalars['String'] | null)
+    /** The address this revision was last emailed to. */
+    sentToEmail: (Scalars['String'] | null)
+    /** A short-lived link to download the document. */
+    download: (DocumentDownload | null)
+    __typename: 'PostsaleAdvice'
+}
+
+
+/** A sale's post-sale advices and the items left out of advice grouping. */
+export interface PostsaleAdviceList {
+    /** The current revision of each advice, separately reported consignments included. */
+    advices: PostsaleAdvice[]
+    /**
+     * Items of the sale left out of advice grouping: those in no consignment (NO_CONSIGNMENT) and
+     * those whose consignment has no main consignor (NO_MAIN_CONSIGNOR). Other items with no advice
+     * are not listed. NO_CONSIGNOR_RECORD is reported only by generatePostsaleAdvices, never here.
+     */
+    skipped: PresaleAdviceSkippedItem[]
+    __typename: 'PostsaleAdviceList'
+}
+
+
+/** The outcome of sending one post-sale advice. */
+export interface PostsaleAdviceSendResult {
+    postsaleAdviceId: Scalars['String']
+    /** Whether the email went out. */
+    sent: Scalars['Boolean']
+    /** Why the advice was not sent, or why it was sent but not marked SENT. Null on success. */
+    error: (Scalars['String'] | null)
+    /** The advice after the attempt. Null when it does not exist or is not a post-sale advice. */
+    advice: (PostsaleAdvice | null)
+    __typename: 'PostsaleAdviceSendResult'
+}
+
+
+/** A page of a consignor's post-sale advices. */
+export interface PostsaleAdvicesConnection {
+    edges: PostsaleAdvicesEdge[]
+    pageInfo: PageInfo
+    __typename: 'PostsaleAdvicesConnection'
+}
+
+export interface PostsaleAdvicesEdge {
+    cursor: Scalars['String']
+    node: PostsaleAdvice
+    __typename: 'PostsaleAdvicesEdge'
+}
+
+
+/**
  * One revision of a pre-sale advice: the letter that tells a consignor which of their items
  * are in a sale. A main consignor gets one advice per sale covering all their consignments in
  * it, and a separate advice for each consignment that is reported separately. Withdrawn items
@@ -6279,17 +7830,17 @@ export interface PresaleAdviceSendResult {
     sent: Scalars['Boolean']
     /** Why the advice was not sent, or why it was sent but not marked SENT. Null on success. */
     error: (Scalars['String'] | null)
-    /** The advice after the attempt. Null when it does not exist. */
+    /** The advice after the attempt. Null when it does not exist or is not a pre-sale advice. */
     advice: (PresaleAdvice | null)
     __typename: 'PresaleAdviceSendResult'
 }
 
 
-/** Why an item of a sale is on no pre-sale advice. */
+/** Why an item of a sale is on no pre-sale or post-sale advice. */
 export type PresaleAdviceSkipReason = 'NO_CONSIGNMENT' | 'NO_MAIN_CONSIGNOR' | 'NO_CONSIGNOR_RECORD'
 
 
-/** An item of a sale that is on no pre-sale advice. */
+/** An item of a sale that is on no pre-sale or post-sale advice. */
 export interface PresaleAdviceSkippedItem {
     itemId: Scalars['String']
     reason: PresaleAdviceSkipReason
@@ -6297,7 +7848,7 @@ export interface PresaleAdviceSkippedItem {
 }
 
 
-/** Where a pre-sale advice revision stands. */
+/** Where a pre-sale or post-sale advice revision stands. */
 export type PresaleAdviceStatus = 'GENERATED' | 'SENT' | 'SUPERSEDED'
 
 
@@ -6493,6 +8044,8 @@ export interface PropertyReceiptTemplate {
 export interface Query {
     /** Fetch information about an account */
     account: Account
+    /** The third-party bidding platforms an account can be linked to, ordered by name. */
+    supportedAggregators: SupportedAggregator[]
     /**
      * What auction data exists for the account: earliest/latest dates, lot count,
      * distinct currencies, projection freshness, and whether the historical
@@ -6606,11 +8159,50 @@ export interface Query {
      */
     noteTypes: NoteType[]
     /**
+     * List an account's item requirements, ordered by name. By default only active
+     * requirements are returned; pass includeArchived: true to include archived ones.
+     */
+    itemRequirements: ItemRequirement[]
+    /**
+     * List an account's shipping profiles, ordered by name. By default only active profiles
+     * are returned; pass includeArchived: true to include archived ones.
+     */
+    shippingProfiles: ShippingProfile[]
+    /** List an account's shipping zones with their countries and rates, ordered by name. */
+    shippingZones: ShippingZone[]
+    /**
+     * Estimate what shipping items of a sale to a country costs, using each item's shipping
+     * profile and the account's shipping zones and rates. Fails when the sale is not in the
+     * account, and for Dutch sales, where shipping estimates are not available. Nothing is
+     * charged.
+     */
+    shippingEstimate: ShippingEstimate
+    /**
      * List the notification integrations an account has set up, at most one per channel
      * — key entries by `channel`, not by position. An empty list means nothing is set up
      * on any channel this API version describes, and nothing is sent on those channels.
      */
     notificationIntegrations: NotificationIntegration[]
+    /**
+     * List the aggregator integrations an account has set up and the platforms it
+     * may connect to.
+     */
+    aggregatorIntegrations: AggregatorIntegrations
+    /**
+     * List the bid increment sets the account can use on ATG. Fails with
+     * `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if ATG is not
+     * enabled for the account, `AGGREGATOR_NOT_CONFIGURED` if the account is not
+     * connected to ATG, or `AGGREGATOR_NOT_VERIFIED` if the connection has not been
+     * verified with ATG, which is always the case for an API key.
+     */
+    atgIncrementSets: AggregatorIncrementSet[]
+    /**
+     * A sale's sync to an aggregator platform, with every item and any problems
+     * found. A sale never synced reads as `DISABLED`. Fails with `precondition
+     * failed` and reason `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for
+     * the account; read `aggregatorIntegrations.enabledPlatforms` first.
+     */
+    saleAggregatorSync: AggregatorSaleSync
     /**
      * Return the SendGrid API key an account's email integration sends with, in
      * plain text. Fails with `not found` if email is not set up for the account.
@@ -6628,6 +8220,8 @@ export interface Query {
     workflowScheduleOffsets: WorkflowScheduleOffsets
     /** Cataloguing workflow progress for a sale: counts of its lots by cataloguing status. Withdrawn lots are left out. A lot with no recorded status, or whose item cannot be loaded, counts as awaiting cataloguing. */
     cataloguingWorkflowSummaryForSale: CataloguingWorkflowSummary
+    /** Auction notices for a sale: every item with an amendment and every withdrawn item, ordered by item number. */
+    auctionNotices: AuctionNotices
     /** Photography workflow progress for a sale: counts of its lots by photography status. Withdrawn lots are left out. A lot with no recorded status, or whose item cannot be loaded, counts as to photograph. Fails with NOT_FOUND for an unknown sale and PERMISSION_DENIED for a sale in another account. */
     photographyWorkflowSummaryForSale: PhotographyWorkflowSummary
     /** Cataloguing readiness for an item: which required schema fields are blank. Call before promoting an item to catalogued/proofed to warn about blanks. */
@@ -6679,6 +8273,17 @@ export interface Query {
      * pageInfo.totalRecords is not computed and is always 0.
      */
     consignorPresaleAdvices: PresaleAdvicesConnection
+    /**
+     * The current revision of every post-sale advice of a sale, and the items left out of advice
+     * grouping because they are in no consignment or their consignment has no main consignor.
+     */
+    postsaleAdvices: PostsaleAdviceList
+    /**
+     * The current revision of every post-sale advice addressed to a consignor, across all sales,
+     * sent or not. Newest generated first. first defaults to 20; values above 100 are treated as 100.
+     * pageInfo.totalRecords is not computed and is always 0.
+     */
+    consignorPostsaleAdvices: PostsaleAdvicesConnection
     /** The placeholders a consignment contract template may use. */
     consignmentContractPlaceholders: ContractPlaceholder[]
     /**
@@ -6789,7 +8394,11 @@ export interface Query {
     itemOffers: OffersConnection
     /** List offers across an account's items, with optional filters. */
     offers: OffersConnection
-    /** List bids across an account, with optional filters. */
+    /**
+     * List bids across an account, with optional filters.
+     * pageInfo.totalRecords stops counting at 10,000 unless the filter sets saleId, saleCode or itemId;
+     * totalRecordsIsLowerBound says when it did.
+     */
     bids: BidsConnection
     salesAggregate: SalesAggregate
     /** User Bid Activity */
@@ -6814,7 +8423,8 @@ export interface Query {
     userOrders: OrderConnection
     /**
      * Consignor statements for an account, newest first. Statements read here
-     * carry no lines; read one with `statement` for those.
+     * carry no lines; read one with `statement` for those. With a total bound, a
+     * page can be short or empty while `pageInfo.hasNextPage` is true.
      */
     statements: StatementConnection
     /**
@@ -6866,6 +8476,7 @@ export interface Query {
      * For ASSET: READ_ITEM
      * For CONSIGNMENT: READ_CONSIGNMENT
      * For APPRAISAL: READ_APPRAISAL
+     * For INVOICE: READ_ORDER
      * For every other type: READ_SALE
      * 
      * Example queries:
@@ -6950,6 +8561,38 @@ export interface RangeRule {
 }
 
 
+/** What a call to `recalculateOrders` did. */
+export interface RecalculateOrdersResult {
+    /** Orders looked at in this call. */
+    examined: Scalars['Int']
+    /** Orders whose tax was calculated. */
+    computed: Scalars['Int']
+    /** Orders whose tax could not be resolved; see `problems`. */
+    unresolved: Scalars['Int']
+    /**
+     * Orders left alone because an invoice is issued or another change was in
+     * progress on them.
+     */
+    skippedLocked: Scalars['Int']
+    /** Orders whose calculation failed; see `problems`. */
+    failed: Scalars['Int']
+    /** Why the unresolved and failed orders were, up to 200 per call. */
+    problems: RecalculateProblem[]
+    /** Pass as `after` to continue. Null when every order has been looked at. */
+    next: (Scalars['String'] | null)
+    __typename: 'RecalculateOrdersResult'
+}
+
+
+/** An order whose tax could not be resolved or calculated. */
+export interface RecalculateProblem {
+    orderId: Scalars['ID']
+    /** What stopped it. */
+    problem: Scalars['String']
+    __typename: 'RecalculateProblem'
+}
+
+
 /** A relationship seen from one client: `party` is the other client. */
 export interface RelatedParty {
     /** The other client in the relationship. Null when the client can no longer be read. */
@@ -6961,6 +8604,35 @@ export interface RelatedParty {
     partyHoldsRole: Scalars['Boolean']
     relationship: ClientRelationship
     __typename: 'RelatedParty'
+}
+
+
+/** Result of removeTagFromUsers. Ids are returned in lowercase. */
+export interface RemoveTagFromUsersPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that did not have the tag. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    /** Clients that cannot hold tags; the others were still untagged. */
+    failures: UserTagFailure[]
+    __typename: 'RemoveTagFromUsersPayload'
+}
+
+
+/** The result of removing one of a user's cards. */
+export interface RemoveUserPaymentMethodPayload {
+    /** The id of the card that was removed, as given in the input. */
+    removedPaymentMethodId: Scalars['String']
+    /** The user's remaining cards, the default first. */
+    paymentMethods: PaymentMethod[]
+    /**
+     * The user's default card after the removal; null when there is none. When exactly one
+     * usable card remains it becomes the default.
+     */
+    defaultPaymentMethod: (PaymentMethod | null)
+    __typename: 'RemoveUserPaymentMethodPayload'
 }
 
 export type ReserveAutoBidMethod = 'STANDARD' | 'MAX_BID_BELOW_RESERVE_IS_MET'
@@ -7070,7 +8742,10 @@ export interface Sale {
     liveItem: (LiveItem | null)
     /** Count of all bids in sale accross all items */
     saleBidsCounts: (Scalars['Int'] | null)
-    /** Sum Of all highest bids per item */
+    /**
+     * @deprecated Use statistics.saleMetrics.currentBidTotal.
+     * Sum of the current highest bid on every item in the sale (in minor currency). Returns the same value as statistics.saleMetrics.currentBidTotal, so it can lag behind the latest bids and changes to the sale, and it is 0 until the sale's statistics are first calculated.
+     */
     sumOfHighestBids: (Scalars['Int'] | null)
     /** Statistics for a sale providing insights into bidding activity, item performance, and auction dynamics. */
     statistics: SaleStatistics
@@ -7105,6 +8780,13 @@ export interface Sale {
      * True when the sale sets no premium of its own.
      */
     hasDefaultSaleFees: Scalars['Boolean']
+    /**
+     * The premiums as they apply to lots of this sale, before anything set on an
+     * item type or a single lot, disabled ones included. `appliesAt` on each says
+     * which level supplied the values. They are always in the sale's currency;
+     * `options.currency` is ignored.
+     */
+    buyerPremiums: BuyerPremiumConnection
     /** Users who have favourited (watchlisted) this sale, paginated. */
     watchlist: SaleWatchlistConnection
     /** Categories assigned to the sale */
@@ -7245,7 +8927,8 @@ export interface SaleGenre {
     /**
      * The premiums as they apply to lots in sales of this genre, before anything
      * set on an item type, a sale or a single lot. `appliesAt` on each says which
-     * level supplied the values.
+     * level supplied the values. `options.currency` narrows them to one currency;
+     * omit it to read every currency.
      */
     buyerPremiums: BuyerPremiumConnection
     __typename: 'SaleGenre'
@@ -7290,6 +8973,16 @@ export interface SaleItem {
     subTitle: (Scalars['String'] | null)
     /** Condition report for the lot. Null when the lot has no condition text and no condition images. */
     conditionReport: (ConditionReport | null)
+    /**
+     * How many distinct requesters (by email, case-insensitive) have an OPEN condition report request
+     * on this lot. 0 when none are waiting, null when the count can't be loaded right now.
+     */
+    conditionReportRequesterCount: (Scalars['Int'] | null)
+    /**
+     * The amendment to this item in this sale, read to bidders before the sale starts.
+     * Null when the item has none in this sale.
+     */
+    amendment: (SaleItemAmendment | null)
     /** Number of bids that have been placed on the item */
     totalBids: Scalars['Int']
     /** Item description */
@@ -7346,6 +9039,11 @@ export interface SaleItem {
      * Null/empty for integrating applications
      */
     slug: (Scalars['String'] | null)
+    /**
+     * Link to this item on the organisation's own website, built from the account's
+     * itemUrlTemplate. Null when no template is set or the item lacks a value it needs.
+     */
+    websiteUrl: (Scalars['String'] | null)
     /** Active Order information associated with item. */
     paymentOrder: (PaymentOrder | null)
     /** All Orders associated with the item. */
@@ -7467,6 +9165,13 @@ export interface SaleItem {
      * underlying item until the lot sells, after which the value is fixed.
      */
     arr: Scalars['Boolean']
+    /**
+     * The lot's item requirements, then ARR when it applies; the ticked requirements and their values
+     * are frozen when the lot closes. Returns an error rather than an empty list when they cannot be read.
+     */
+    requirements: ItemRequirementAssignment[]
+    /** When the lot's requirements were frozen at close (RFC3339, UTC). Null while the lot is open. */
+    requirementsLockedAt: (Scalars['String'] | null)
     /** Offer configuration for this item; null when the item does not accept offers. */
     offerConfig: (ItemOfferConfig | null)
     /** Offers placed on this item. */
@@ -7487,22 +9192,38 @@ export interface SaleItem {
     directSell: (DirectSell | null)
     /**
      * The charges that apply to this lot, already restated for it. Resolved from
-     * the lot, then its consignment, item type and sale genre, then the account;
-     * `appliesAt` on each says which one supplied the values.
-     * 
-     * A lot has no buyer until it sells, so charges set on a user are not
-     * considered here. Defaults to the lot's own currency.
+     * the lot, then its consignment, its main consignor, its item type and sale
+     * genre, then the account; `appliesAt` on each says which one supplied the
+     * values. Defaults to the lot's own currency.
      */
     charges: ChargeConnection
     /**
-     * The premiums that apply to this lot, disabled ones included, always in the
-     * sale's currency. Once the lot closes these are the premiums it was charged,
-     * and they no longer change. `options.currency` is ignored.
+     * The premiums that apply to this lot, disabled ones included. Once the lot
+     * closes these are the premiums it was charged, and they no longer change.
+     * They are always in the sale's currency; `options.currency` is ignored.
      */
     buyerPremiums: BuyerPremiumConnection
     /** When this lot's premiums were fixed. Null while they still follow the levels above. */
     buyerPremiumsFixedAt: (Scalars['Time'] | null)
+    /**
+     * The tax code set on this lot's item for its hammer price. Null when the item
+     * has none of its own, in which case its item type's code or the account's
+     * default applies.
+     */
+    hammerTaxCode: (TaxCode | null)
     __typename: 'SaleItem'
+}
+
+
+/** An amendment to an item in one sale, read to bidders before the sale starts. Applies to this sale only. */
+export interface SaleItemAmendment {
+    /** Free text, at most 500 characters, may span several lines. */
+    amendment: Scalars['String']
+    /** When the amendment was last set (RFC3339). */
+    updated: Scalars['String']
+    /** The staff member who last set the amendment. Null when set with an API key; a removed staff member has an empty name. */
+    updatedBy: (Author | null)
+    __typename: 'SaleItemAmendment'
 }
 
 export interface SaleItemClosingSchedule {
@@ -8290,11 +10011,11 @@ export interface SearchResultEdge {
 
 
 /** Union type representing a search result item. */
-export type SearchResultItem = (User | SaleRegistration | SaleItem | SaleBanner | Item | Offer | Image | Video | Document | Activity | ConsignmentBanner | AppraisalBanner) & { __isUnion?: true }
+export type SearchResultItem = (User | SaleRegistration | SaleItem | SaleBanner | Item | Offer | Image | Video | Document | Activity | ConsignmentBanner | AppraisalBanner | InvoiceBanner) & { __isUnion?: true }
 
 
 /** Search type enum specifies what type of node to search for. */
-export type SearchType = 'USER' | 'SALE_REGISTRATION' | 'SALE_ITEM' | 'SALE' | 'ITEM' | 'OFFER' | 'ASSET' | 'ACTIVITY' | 'CONSIGNMENT' | 'APPRAISAL'
+export type SearchType = 'USER' | 'SALE_REGISTRATION' | 'SALE_ITEM' | 'SALE' | 'ITEM' | 'OFFER' | 'ASSET' | 'ACTIVITY' | 'CONSIGNMENT' | 'APPRAISAL' | 'INVOICE'
 
 
 /**
@@ -8387,6 +10108,12 @@ export interface SendGridNotificationIntegration {
     __typename: 'SendGridNotificationIntegration'
 }
 
+export interface SendPostsaleAdvicesResult {
+    /** One result per distinct requested advice id, in the order each id was first requested. */
+    results: PostsaleAdviceSendResult[]
+    __typename: 'SendPostsaleAdvicesResult'
+}
+
 export interface SendPresaleAdvicesResult {
     /** One result per distinct requested advice id, in the order each id was first requested. */
     results: PresaleAdviceSendResult[]
@@ -8396,6 +10123,46 @@ export interface SendPresaleAdvicesResult {
 export interface SetCataloguingWorkflowStatusPayload {
     item: Item
     __typename: 'SetCataloguingWorkflowStatusPayload'
+}
+
+export interface SetCataloguingWorkflowStatusesPayload {
+    /** The items that were found, with their status after the change. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'SetCataloguingWorkflowStatusesPayload'
+}
+
+export interface SetItemShippingProfilesPayload {
+    /** The items that were found, with their shipping profile after the change. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'SetItemShippingProfilesPayload'
+}
+
+export interface SetItemSiteLocationsPayload {
+    /** The items that were found, with their site and location after the change. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'SetItemSiteLocationsPayload'
+}
+
+export interface SetItemStaffLeadsPayload {
+    /** The items that were found, with their staff lead after the change. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'SetItemStaffLeadsPayload'
+}
+
+export interface SetItemStatusesPayload {
+    /** The items that were found, with their status after the change. */
+    items: Item[]
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'SetItemStatusesPayload'
 }
 
 export interface SetItemsAppraisalPayload {
@@ -8417,6 +10184,219 @@ export interface SetPhotographyWorkflowStatusesPayload {
     /** Requested item ids that were not found in the account or are deleted. These were not changed. */
     skippedItemIds: Scalars['ID'][]
     __typename: 'SetPhotographyWorkflowStatusesPayload'
+}
+
+
+/** Result of setSaleItemsHighlight. */
+export interface SetSaleItemsHighlightPayload {
+    /** The sale's highlighted lots after the change, ordered by position. */
+    highlighted: HighlightedSaleItemConnection
+    /**
+     * Requested item ids not found as lots of the sale, in canonical lowercase form. These were not
+     * changed. A lot added to the sale moments ago can appear here; retrying it later succeeds.
+     */
+    skippedItemIds: Scalars['String'][]
+    __typename: 'SetSaleItemsHighlightPayload'
+}
+
+
+/** Result of setUsersClientLead. Ids are returned in lowercase. */
+export interface SetUsersClientLeadPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that already had the client lead. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    __typename: 'SetUsersClientLeadPayload'
+}
+
+
+/** Result of setUsersTrustLevel. Ids are returned in lowercase. */
+export interface SetUsersTrustLevelPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that already had the trust level. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    __typename: 'SetUsersTrustLevelPayload'
+}
+
+
+/** Result of setUsersVip. Ids are returned in lowercase. */
+export interface SetUsersVipPayload {
+    /** Clients changed. */
+    changedUserIds: Scalars['ID'][]
+    /** Clients that already had the VIP value. */
+    unchangedUserIds: Scalars['ID'][]
+    /** Ids that are not clients of the account. */
+    skippedUserIds: Scalars['ID'][]
+    __typename: 'SetUsersVipPayload'
+}
+
+export type ShippingChargeBasis = 'FIRST_ITEM' | 'ADDITIONAL_ITEM'
+
+
+/**
+ * What shipping items of a sale to a country costs, in minor units of the sale's currency.
+ * Items that ship with the same carrier service, ignoring case and surrounding spaces, are
+ * one shipment: the item with the highest first item amount pays it, every other item pays
+ * its own profile's additional item amount.
+ */
+export interface ShippingEstimate {
+    /**
+     * The zone the country is in. Null when the country is in no zone, or when no item
+     * could be quoted.
+     */
+    zone: (ShippingEstimateZone | null)
+    /** The sale's currency. */
+    currency: Currency
+    /** Sum of the shipments. */
+    total: Scalars['Int']
+    /** One line per quoted item, in request order. */
+    lines: ShippingEstimateLine[]
+    shipments: ShippingShipment[]
+    /**
+     * Requested item ids that are not in the sale, not in the account or deleted. These
+     * were not quoted.
+     */
+    skippedItemIds: Scalars['ID'][]
+    __typename: 'ShippingEstimate'
+}
+
+
+/** The shipping quote for one item. */
+export interface ShippingEstimateLine {
+    itemId: Scalars['ID']
+    /** True when the item can be shipped to the country with its shipping profile. */
+    eligible: Scalars['Boolean']
+    /** Why the item cannot be shipped. Null when eligible. */
+    reason: (ShippingIneligibleReason | null)
+    /** What the item pays. 0 when not eligible. */
+    amount: Scalars['Int']
+    /** Whether the item pays its first item or its additional item amount. Null when not eligible. */
+    basis: (ShippingChargeBasis | null)
+    /** The carrier service of the item's rate. Empty when not eligible or when the rate has none. */
+    carrierService: Scalars['String']
+    /**
+     * The item's value checked against its profile's maximum value: the hammer price when
+     * the item sold, else its high estimate, else its low estimate. Null when unknown.
+     */
+    value: (Scalars['Int'] | null)
+    /** Where value came from. Null when value is null. */
+    valueBasis: (ShippingValueBasis | null)
+    /**
+     * The weight in grams checked against the profile's maximum weight: the item's boxed
+     * weight, else its specified weight, else the profile's default weight. Null when unknown.
+     */
+    weightGrams: (Scalars['Int'] | null)
+    __typename: 'ShippingEstimateLine'
+}
+
+export interface ShippingEstimateZone {
+    id: Scalars['ID']
+    name: Scalars['String']
+    __typename: 'ShippingEstimateZone'
+}
+
+export type ShippingIneligibleReason = 'NO_PROFILE' | 'PROFILE_NOT_FOUND' | 'NO_ZONE' | 'NO_RATE' | 'CURRENCY_MISMATCH' | 'VALUE_UNKNOWN' | 'VALUE_OVER_MAX' | 'WEIGHT_UNKNOWN' | 'WEIGHT_OVER_MAX'
+
+
+/**
+ * A class of items that ship alike, such as small jewellery or framed paintings, with
+ * optional weight and value limits. Its maximum value and every rate set for it are in
+ * the profile's currency.
+ */
+export interface ShippingProfile {
+    id: Scalars['ID']
+    /** Unique among the account's active profiles, ignoring case. */
+    name: Scalars['String']
+    /**
+     * Currency of the maximum value and of every rate for the profile. Set when the
+     * profile is created and cannot be changed.
+     */
+    currency: Currency
+    /** Weight in grams used for an item that has no weight. Null means none. */
+    defaultWeightGrams: (Scalars['Int'] | null)
+    /** Heaviest item, in grams, the profile ships. Null means no limit. */
+    maxWeightGrams: (Scalars['Int'] | null)
+    /**
+     * Highest item value, in minor units of the profile's currency, the profile ships.
+     * Null means no limit.
+     */
+    maxValue: (Scalars['Int'] | null)
+    /**
+     * True when the profile is archived. An archived profile keeps its rates and stays on
+     * the items it is already set on, but cannot be set on more items.
+     */
+    archived: Scalars['Boolean']
+    /**
+     * How many of the account's items, deleted items excluded, have the profile.
+     * Null when the count is unavailable; the rest of the profile is still returned.
+     */
+    itemCount: (Scalars['Int'] | null)
+    created: Scalars['Time']
+    /** When the profile last changed. Send it back unchanged as expectedModified when updating. */
+    modified: Scalars['Time']
+    __typename: 'ShippingProfile'
+}
+
+
+/**
+ * What shipping an item of a profile to a zone costs, in minor units of the profile's
+ * currency. Items that ship together with the same carrier service are charged as one
+ * parcel: the item with the highest first item amount pays that amount, and every other
+ * item pays its own additional item amount.
+ */
+export interface ShippingRate {
+    /** The profile the rate is for. Archived profiles are included. */
+    profile: ShippingProfile
+    /** Charged for the first item in a parcel. */
+    firstItemAmount: Scalars['Int']
+    /** Charged for each further item in the same parcel. */
+    additionalItemAmount: Scalars['Int']
+    /**
+     * Free text such as "Royal Mail Special Delivery". Items with the same carrier service,
+     * ignoring case and surrounding spaces, ship together. May be empty.
+     */
+    carrierService: Scalars['String']
+    __typename: 'ShippingRate'
+}
+
+
+/** Items that ship together with one carrier service. */
+export interface ShippingShipment {
+    carrierService: Scalars['String']
+    itemIds: Scalars['ID'][]
+    amount: Scalars['Int']
+    __typename: 'ShippingShipment'
+}
+
+export type ShippingValueBasis = 'HAMMER' | 'HIGH_ESTIMATE' | 'LOW_ESTIMATE'
+
+
+/**
+ * A named set of destination countries with a rate per shipping profile. A country is
+ * in at most one zone of an account.
+ */
+export interface ShippingZone {
+    id: Scalars['ID']
+    /** Unique among the account's zones, ignoring case. */
+    name: Scalars['String']
+    /** The countries in the zone, ordered by code. */
+    countries: Country[]
+    /**
+     * One rate per shipping profile that ships to the zone. Items whose profile has no
+     * rate here cannot be shipped to the zone.
+     */
+    rates: ShippingRate[]
+    /**
+     * When the zone, its countries or its rates last changed. Send it back unchanged as
+     * expectedModified when updating.
+     */
+    modified: Scalars['Time']
+    __typename: 'ShippingZone'
 }
 
 export interface ShopifyConfiguration {
@@ -8582,6 +10562,11 @@ export interface StaffProfile {
      * availability. Empty when not set.
      */
     phoneClerkNotes: Scalars['String']
+    /**
+     * Biography of the staff member as sanitised rich-text HTML, at most 20 KB. Shown on
+     * the public website when the profile is published. Null when not set.
+     */
+    biography: (Scalars['String'] | null)
     /** Timestamp when the staff profile was created. */
     created: Scalars['String']
     /** Timestamp when the staff profile was last updated. */
@@ -8670,20 +10655,20 @@ export interface Statement {
     taxTotal: Scalars['Int']
     /**
      * The tax shown separately, one entry per tax code name, treatment and rate,
-     * in the order they first appear. Empty when no tax is shown separately, and
-     * on statements read from `statements`.
+     * in the order they first appear. Empty when no tax is shown separately.
+     * Filled on statements read from `statements` too.
      */
     taxBands: TaxBand[]
     /**
      * The part of `taxTotal` included in charges under the margin scheme and not
-     * shown separately, in minor currency units, signed like `total`. Zero on
-     * statements read from `statements`.
+     * shown separately, in minor currency units, signed like `total`. Filled on
+     * statements read from `statements` too.
      */
     taxInLieuTotal: Scalars['Int']
     /**
      * True when some charge includes its tax under the margin scheme. The PDF
-     * then states that the supply is under the margin scheme. False on statements
-     * read from `statements`.
+     * then states that the supply is under the margin scheme. Filled on
+     * statements read from `statements` too.
      */
     marginScheme: Scalars['Boolean']
     /** UTC+0 RFC3339 date and time the statement was issued. Null on a draft. */
@@ -8703,6 +10688,58 @@ export interface Statement {
      * until the PDF is ready.
      */
     download: (DocumentDownload | null)
+    /**
+     * The hold now in force: the latest hold by a user since the last release, or,
+     * when there is none, the first hold by a consignment since then. Null when the
+     * statement is not held. A held statement is not paid out; it can still be
+     * edited and issued.
+     */
+    hold: (StatementHoldEvent | null)
+    /**
+     * Every time the statement was held or released, oldest first. Empty on
+     * statements read from `statements`.
+     */
+    holdHistory: StatementHoldEvent[]
+    /**
+     * The sum of the `total` of every line on hold, in minor currency units,
+     * signed like `total`. Holding or releasing the statement does not change it.
+     * Filled on statements read from `statements` too.
+     */
+    heldLinesTotal: Scalars['Int']
+    /**
+     * What a payout recorded now would pay, in minor currency units: the total of
+     * the released items not yet paid out plus the signed
+     * `statementChargesOutstanding`, and never below 0. 0 on a draft, while the statement is held,
+     * or when no released item is left to pay. Filled on statements read from
+     * `statements` too.
+     */
+    payableAmount: Scalars['Int']
+    /** The sum of the amounts of the payouts not voided, in minor currency units. */
+    paidTotal: Scalars['Int']
+    /**
+     * The total of the lines of items that did not sell or were withdrawn, in
+     * minor currency units, zero or negative. These charges are owed whatever the
+     * buyers pay, and come off the first payouts in full.
+     */
+    statementChargesTotal: Scalars['Int']
+    /**
+     * The part of `statementChargesTotal` that no payout has settled yet, in minor
+     * currency units, signed. It is added to the next payout. It is usually zero or
+     * negative, and below 0 once every item is paid out it is what the consignor owes
+     * the house. It is positive when a voided payout's items totalled below 0 and a
+     * later payout still stands; paying those items again brings it back to 0.
+     */
+    statementChargesOutstanding: Scalars['Int']
+    /**
+     * True when an item that was paid out is on hold again, for example after a
+     * refund of its buyer's invoice.
+     */
+    payoutReversed: Scalars['Boolean']
+    /**
+     * Every payout of the statement, oldest first, voided ones included. Empty on
+     * statements read from `statements`.
+     */
+    payouts: StatementPayout[]
     __typename: 'Statement'
 }
 
@@ -8748,6 +10785,37 @@ export interface StatementEdge {
 }
 
 
+/** Whether a statement was held or released. */
+export type StatementHoldAction = 'HOLD' | 'RELEASE'
+
+
+/** One time a statement was held or released. */
+export interface StatementHoldEvent {
+    /** Unique identifier for the event. */
+    id: Scalars['ID']
+    /** Whether the statement was held or released. */
+    action: StatementHoldAction
+    /** Who or what held or released it. */
+    source: StatementHoldSource
+    /** Why, as entered by the user. Null when a consignment held it. */
+    reason: (Scalars['String'] | null)
+    /**
+     * The user, or the API client, that held or released it. Null when a
+     * consignment held it.
+     */
+    userId: (Scalars['ID'] | null)
+    /** The consignment that held it. Null when a user held or released it. */
+    consignmentId: (Scalars['ID'] | null)
+    /** UTC+0 RFC3339 date and time it was held or released. */
+    createdAt: Scalars['String']
+    __typename: 'StatementHoldEvent'
+}
+
+
+/** Who or what held or released a statement. */
+export type StatementHoldSource = 'MANUAL' | 'CONSIGNMENT'
+
+
 /** One line on a statement: a lot and the charges raised on it. */
 export interface StatementLine {
     /** Unique identifier for the line. */
@@ -8777,6 +10845,20 @@ export interface StatementLine {
     chargesTotal: Scalars['Int']
     /** The tax on this lot's charges, in minor currency units, signed like `total`. */
     taxTotal: Scalars['Int']
+    /**
+     * True while the buyer's invoice for this item is not paid in full, net of
+     * refunds (refunds of card payments taken on a Stripe-hosted invoice are not
+     * seen). An order paid without a Basta invoice releases its item once the
+     * payment is recorded. An item that did not sell is never on hold. Releasing
+     * the statement does not release its lines.
+     */
+    onHold: Scalars['Boolean']
+    /** Why the line is on hold. Null when it is not. */
+    holdReason: (StatementLineHoldReason | null)
+    /** The payout, not voided, that paid this line. Null while it is unpaid. */
+    payoutId: (Scalars['ID'] | null)
+    /** True when the line was paid out and is on hold again. */
+    payoutReversed: Scalars['Boolean']
     __typename: 'StatementLine'
 }
 
@@ -8795,6 +10877,62 @@ export interface StatementLineCharge {
     tax: (AppliedTax | null)
     __typename: 'StatementLineCharge'
 }
+
+
+/**
+ * Why a statement line is on hold. A line is held until the buyer's invoice for
+ * its item is paid in full, net of refunds, or, for an order paid without a Basta
+ * invoice, until that payment is recorded. A refund counts from the moment it is
+ * requested, before it completes. Refunds of card payments taken on a
+ * Stripe-hosted invoice are not seen. Every line on the same invoice is held or
+ * released together.
+ */
+export type StatementLineHoldReason = 'NO_INVOICE' | 'UNPAID' | 'PART_PAID' | 'PAYMENT_REVERSED'
+
+
+/** Money paid to the consignor for some of a statement's items. */
+export interface StatementPayout {
+    /** Unique identifier for the payout. */
+    id: Scalars['ID']
+    /** How it was paid. */
+    method: StatementPayoutMethod
+    /**
+     * What was paid, in minor currency units, never negative. 0 when the
+     * statement charges took the whole of the items' totals.
+     */
+    amount: Scalars['Int']
+    /** The total of the lines it paid, in minor currency units, signed like `total`. */
+    linesTotal: Scalars['Int']
+    /**
+     * The statement charges it settled, in minor currency units:
+     * `linesTotal` less `amount`.
+     */
+    statementChargesApplied: Scalars['Int']
+    /** The date it was paid, YYYY-MM-DD. */
+    paidOn: Scalars['String']
+    /** The payment reference, for example a bank transfer's. Null when none was given. */
+    reference: (Scalars['String'] | null)
+    /** The user, or the API client, that recorded it. */
+    recordedBy: Scalars['ID']
+    /** UTC+0 RFC3339 date and time it was recorded. */
+    createdAt: Scalars['String']
+    /** The statement lines it paid, in the statement's order. */
+    lineIds: Scalars['ID'][]
+    /**
+     * UTC+0 RFC3339 date and time it was voided. Null while it stands. A voided
+     * payout pays nothing and its lines can be paid again.
+     */
+    voidedAt: (Scalars['String'] | null)
+    /** The user, or the API client, that voided it. Null while it stands. */
+    voidedBy: (Scalars['ID'] | null)
+    /** Why it was voided. Null while it stands. */
+    voidReason: (Scalars['String'] | null)
+    __typename: 'StatementPayout'
+}
+
+
+/** How a statement payout was made. */
+export type StatementPayoutMethod = 'MANUAL' | 'BANK_FILE'
 
 
 /** Whether a statement can still change. */
@@ -8870,6 +11008,16 @@ export type SuggestionField = 'TITLE' | 'SUB_TITLE' | 'DESCRIPTION' | 'TAGS' | '
 
 export type SuggestionValue = (TextSuggestion | TagsSuggestion | AttributesSuggestion | IssuesSuggestion) & { __isUnion?: true }
 
+
+/** A third-party bidding platform that an account can be linked to. */
+export interface SupportedAggregator {
+    /** The platform's id; pass it as aggregatorId to linkAggregatorToAccount. */
+    id: Scalars['ID']
+    /** The platform's name. */
+    name: Scalars['String']
+    __typename: 'SupportedAggregator'
+}
+
 export interface Tag {
     /** id of tag */
     id: Scalars['ID']
@@ -8928,7 +11076,10 @@ export interface TaxCode {
     name: Scalars['String']
     /** How the code calculates tax and prints on invoices. Fixed once created. */
     application: TaxApplication
-    /** The rate in basis points: 2000 is 20%. */
+    /**
+     * The rate in basis points: 2000 is 20%. Always 0 for MARGIN, EXEMPT and
+     * OUTSIDE_SCOPE.
+     */
     rateBps: Scalars['Int']
     /** The first day the code is in force, as YYYY-MM-DD. */
     effectiveFrom: Scalars['String']
@@ -8949,6 +11100,10 @@ export interface TaxCode {
 
 /** Where a tax code stands today, worked out from its effective dates. */
 export type TaxCodeStatus = 'SCHEDULED' | 'ACTIVE' | 'EXPIRED'
+
+
+/** What setTaxCodes set. The member matches the scope given. */
+export type TaxCodesSet = (ItemTypeTaxCodesSet | ItemTaxCodesSet) & { __isUnion?: true }
 
 
 /** The tax regime the account invoices under. */
@@ -9065,6 +11220,21 @@ export interface TwilioNotificationIntegration {
     __typename: 'TwilioNotificationIntegration'
 }
 
+
+/** A UK bank account. */
+export interface UkBankAccount {
+    /** 8-digit account number. */
+    accountNumber: Scalars['String']
+    /** 6-digit sort code. */
+    sortCode: Scalars['String']
+    __typename: 'UkBankAccount'
+}
+
+export interface UpdateAiAssistantSettingsPayload {
+    aiAssistant: AiAssistantSettings
+    __typename: 'UpdateAiAssistantSettingsPayload'
+}
+
 export interface UpdateWorkflowSettingsPayload {
     workflowSettings: WorkflowSettings
     __typename: 'UpdateWorkflowSettingsPayload'
@@ -9125,8 +11295,8 @@ export interface User {
      */
     clientNumber: (Scalars['Int'] | null)
     /**
-     * The charges that apply to lots bought by this user, already restated for
-     * them. Falls back to the account when this user does not restate one;
+     * The charges that apply to lots this user consigns as the main consignor,
+     * already restated for them. Falls back to the account when this user does not restate one;
      * `appliesAt` on each says which level supplied the values.
      */
     charges: ChargeConnection
@@ -9273,6 +11443,8 @@ export interface UserInfo {
      * is created. Null while the client has not been numbered.
      */
     clientNumber: (Scalars['Int'] | null)
+    /** Whether the client is blocked from bidding. Null when unknown, as for bidders who sign in with Basta. */
+    blocked: (Scalars['Boolean'] | null)
     /** Attribution channel id the client came in through. Null when unset. */
     attributionChannelId: (Scalars['String'] | null)
     /** Attribution source id the client came in through. Null when unset. */
@@ -9303,8 +11475,8 @@ export interface UserInfo {
     /** Primary Shipping address */
     shippingAddress: MailingAddress
     /**
-     * Payment methods the user has on file. Currently contains the user's default
-     * payment method only, and is empty when the user has none.
+     * Cards the user has saved for this account, the default first. Expired cards are
+     * included. Empty when the user has none.
      */
     paymentMethods: PaymentMethod[]
     /**
@@ -9404,6 +11576,18 @@ export interface UserStripePaymentProviderSession {
 }
 
 
+/** A client a tag mutation could not change. */
+export interface UserTagFailure {
+    userId: Scalars['ID']
+    reason: UserTagFailureReason
+    __typename: 'UserTagFailure'
+}
+
+
+/** Why a client could not be tagged or untagged. */
+export type UserTagFailureReason = 'NO_EXTERNAL_USER_ID' | 'NO_PERSON'
+
+
 /**
  * A signed jwt token from Basta that is inteded to authenticate a
  * single user for a websocket connection to get updates based on user context.
@@ -9438,9 +11622,22 @@ export interface ValuationRequest {
     /** Short reference for the request, the first 8 characters of its id in upper case. */
     reference: Scalars['String']
     status: ValuationRequestStatus
+    /** The submitter's full name. When firstName and lastName were given, the two joined by a space. */
     contactName: Scalars['String']
+    /** Null when the submitter gave only a full name. */
+    contactFirstName: (Scalars['String'] | null)
+    /** Null when the submitter gave only a full name. */
+    contactLastName: (Scalars['String'] | null)
     contactEmail: Scalars['String']
     contactPhone: (Scalars['String'] | null)
+    contactPostCode: (Scalars['String'] | null)
+    /** Where the submitter said they heard of the house. Null when they did not say. */
+    source: (ValuationRequestSource | null)
+    /**
+     * The client's internal user id when the request was sent while logged in to the house's website.
+     * Null otherwise.
+     */
+    clientUserId: (Scalars['String'] | null)
     /** The items to value, 1 to 10, in the order the submitter gave them. */
     items: ValuationRequestItem[]
     /** The staff member handling the request. Null when unassigned. */
@@ -9481,6 +11678,8 @@ export interface ValuationRequestEdge {
 
 /** One item in a valuation request. */
 export interface ValuationRequestItem {
+    /** The submitter's short name for the item. Null for requests sent before items had titles. */
+    title: (Scalars['String'] | null)
     /** The item type chosen for this item. Null when none was chosen or it was deleted since. */
     itemType: (ItemType | null)
     /** Name of the item type when the request was submitted. */
@@ -9503,6 +11702,16 @@ export interface ValuationRequestSettings {
     /** Addresses emailed when a request is submitted. */
     recipientEmails: Scalars['String'][]
     __typename: 'ValuationRequestSettings'
+}
+
+
+/** Where a valuation request's submitter heard of the house. */
+export interface ValuationRequestSource {
+    /** The attribution source's id. The source may have been deleted since. */
+    id: Scalars['ID']
+    /** The source's name when the request was submitted. */
+    name: Scalars['String']
+    __typename: 'ValuationRequestSource'
 }
 
 export type ValuationRequestStatus = 'NEW' | 'IN_PROGRESS' | 'CLOSED'
@@ -9688,6 +11897,12 @@ export interface AccountGenqlSelection{
      */
     saleUrlTemplate?: boolean | number
     /**
+     * Template for item page links on the organisation's own website, e.g.
+     * https://www.example.com/auction/{saleSlug}/lots/{itemSlug}. Supports {saleSlug},
+     * {saleId}, {itemSlug}, {itemId} and {itemNumber}. Null when none is set.
+     */
+    itemUrlTemplate?: boolean | number
+    /**
      * Artist's Resale Right configuration for this account, one entry per
      * currency. Empty when the account has no configuration.
      */
@@ -9744,6 +11959,8 @@ export interface AccountGenqlSelection{
     consignmentContractTemplateVersions?: ConsignmentContractTemplateGenqlSelection
     /** The account's cataloguing workflow configuration. */
     workflowSettings?: WorkflowSettingsGenqlSelection
+    /** Whether AI assistants connected through the Basta MCP connector may make changes in this account. */
+    aiAssistant?: AiAssistantSettingsGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -9972,7 +12189,10 @@ saleId: Scalars['String']}
 export interface AddItemNoteInput {itemId: Scalars['String'],noteTypeId?: (Scalars['String'] | null),note: Scalars['String'],isAlert?: (Scalars['Boolean'] | null)}
 
 
-/** Add a current item to a sale. */
+/**
+ * Add a current item to a sale. Prices left out are taken from the item, and the item's currency must match the sale's.
+ * An item with no currency is accepted when startingBid or reserve is given, and its prices are taken as the sale's currency.
+ */
 export interface AddItemToSaleInput {
 /** Id of the sale that is associated with the item. */
 saleId: Scalars['String'],
@@ -10026,6 +12246,71 @@ highlight?: (ItemHighlightInput | null),
 metafields?: (MetafieldInput[] | null),
 /** Reserve type for the item. */
 reserveType?: (ReserveType | null)}
+
+
+/** An item that could not be added to the sale. */
+export interface AddItemsToSaleFailureGenqlSelection{
+    /** Id of the item that was not added. */
+    itemId?: boolean | number
+    /** Why the item was not added. */
+    reason?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Input for adding many existing items to one sale. */
+export interface AddItemsToSaleInput {
+/** Id of the sale the items are added to. */
+saleId: Scalars['String'],
+/** Items to add, 1 to 100, each itemId at most once. */
+items: AddItemsToSaleItemInput[]}
+
+
+/**
+ * One item to add to a sale. Prices left out are taken from the item.
+ * The item's currency must match the sale's, or the item is reported as failed. An item with no currency is accepted
+ * when startingBid or reserve is given, and its prices are taken as the sale's currency.
+ */
+export interface AddItemsToSaleItemInput {
+/** Id of the existing item to add. */
+itemId: Scalars['String'],
+/** Starting bid of the item in minor currency unit. */
+startingBid?: (Scalars['Int'] | null),
+/** Reserve of the item in minor currency unit. */
+reserve?: (Scalars['Int'] | null),
+/** Low estimate of the item in minor currency unit. */
+lowEstimate?: (Scalars['Int'] | null),
+/** High estimate of the item in minor currency unit. */
+highEstimate?: (Scalars['Int'] | null),
+/**
+ * Date and time when the item opens for bidding, as an RFC3339 timestamp.
+ * If left out, the sale's open date is used when the sale had no items when the call started (as it was then),
+ * or has none when this item is added. Otherwise, or when the sale has no open date, it is required.
+ */
+openDate?: (Scalars['String'] | null),
+/**
+ * Date and time when the item closes, as an RFC3339 timestamp.
+ * If left out, the sale's closing date is used when the sale had no items when the call started (as it was then),
+ * or has none when this item is added. Otherwise, or when the sale has no closing date, it is required.
+ * In a STAGGERED sale the sale's schedule sets the actual closing time, but the date is still validated as above.
+ */
+closingDate?: (Scalars['String'] | null)}
+
+
+/** Result of adding many items to a sale. */
+export interface AddItemsToSalePayloadGenqlSelection{
+    /** Sale items that were created, in input order. */
+    saleItems?: SaleItemGenqlSelection
+    /**
+     * Items that were not added, with the reason for each. When the outcome of saving an item is unknown (the sale
+     * service did not answer, the request was cancelled mid-save, or a failed save could not be undone), the reason
+     * says the item may still be in the sale: check the sale before retrying it.
+     */
+    failures?: AddItemsToSaleFailureGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 export interface AddLiveStreamToSaleInput {
 /** Sale ID */
@@ -10095,6 +12380,21 @@ export interface AddTagToUserInput {
 userId: Scalars['String'],
 /** Tag Name */
 name: Scalars['String']}
+
+
+/** Result of addTagToUsers. Ids are returned in lowercase. */
+export interface AddTagToUsersPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that already had the tag. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
+    /** Clients that cannot hold tags; the others were still tagged. */
+    failures?: UserTagFailureGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 export interface AddUserNoteInput {userId: Scalars['String'],noteTypeId?: (Scalars['String'] | null),note: Scalars['String'],isAlert?: (Scalars['Boolean'] | null)}
 
@@ -10235,10 +12535,420 @@ after?: (Scalars['String'] | null),
 direction?: (PaginationDirection | null)}
 
 export interface AggregatorGenqlSelection{
+    /**
+     * This platform's id in Account.aggregators; pass it as aggregatorId when
+     * creating an aggregator fee. Null on a bid's origin.
+     */
+    id?: boolean | number
     name?: boolean | number
-    /** Identifier is chosen by the account and is used as a userId for bids placed on behalf of the aggregator. */
+    /** The identifier set from the platform's name when it was linked, in uppercase with underscores for spaces. It is used as the user id for bids placed on behalf of the platform. */
     identifier?: boolean | number
     type?: boolean | number
+    /**
+     * The account's fees for this platform, disabled ones included. Empty when
+     * there are none, and always empty on a bid's origin.
+     */
+    fees?: (AggregatorFeeGenqlSelection & { __args?: {options?: (AggregatorFeeOptions | null)} })
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * Credentials for an aggregator platform, exactly one of the fields. Write-only:
+ * no query returns them.
+ */
+export interface AggregatorCredentialsInput {
+/** Sign in with a user name and password. */
+usernamePassword?: (AggregatorUsernamePasswordInput | null),
+/**
+ * An API key issued by the platform. The key is stored encrypted. ATG does not
+ * accept API keys yet, so the key is saved without being verified: `verifiedAt`
+ * stays null, and sales block with the issue `AGGREGATOR_AUTH_UNSUPPORTED` until
+ * ATG accepts API keys. Connect with `usernamePassword` to sync sales today.
+ */
+apiKey?: (Scalars['String'] | null)}
+
+
+/**
+ * A surcharge passed on to the buyer of a lot won through a third-party bidding
+ * platform, in one currency. An account has at most one per platform and currency.
+ */
+export interface AggregatorFeeGenqlSelection{
+    id?: boolean | number
+    /** The platform's id from Account.aggregators. */
+    aggregatorId?: boolean | number
+    /** The platform the fee applies to. Null if the account no longer lists it. */
+    aggregator?: AggregatorGenqlSelection
+    /** Currency of every amount below. Cannot be changed once the fee exists. */
+    currency?: boolean | number
+    /** Name shown to buyers on the order and invoice. */
+    label?: boolean | number
+    /** Whether the fee is passed on to buyers. */
+    status?: boolean | number
+    /** How the ladder is applied to the hammer price. */
+    calculationType?: boolean | number
+    /** Lower bound on the amount charged, in minor currency units. 0 means no floor. */
+    minimum?: boolean | number
+    /** Upper bound on the amount charged, in minor currency units. 0 means no cap. */
+    maximum?: boolean | number
+    /** The ladder, lowest portion first. Empty when nothing is charged. */
+    bands?: LadderBandGenqlSelection
+    /** The accounting code this fee is filed under. Null when none is set. */
+    accountCode?: AccountCodeGenqlSelection
+    /** The tax code this fee is taxed under. Null when none is set. */
+    taxCode?: TaxCodeGenqlSelection
+    /** Whether a buyer exempt from VAT is also exempt from tax on this fee. */
+    vatExemptFollowsBuyer?: boolean | number
+    created?: boolean | number
+    modified?: boolean | number
+    /**
+     * What a level restates for this fee. Set only when the fees are read
+     * with a scope option and that level restates this fee.
+     */
+    scopeOverride?: AggregatorFeeScopeOverrideGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Optional filters applied when reading aggregator fees. */
+export interface AggregatorFeeOptions {
+/** Read only fees in this currency. Omit to read every currency. */
+currency?: (Currency | null),
+/**
+ * Attach this level's restatement to each fee as scopeOverride. It does not
+ * narrow which fees are read. Pair a SALE scope with the sale's currency; an
+ * override on a fee in another currency never applies.
+ */
+scope?: (AggregatorFeeScopeInput | null)}
+
+
+/** A level an aggregator fee is restated at. */
+export interface AggregatorFeeScopeGenqlSelection{
+    /** Which level `id` refers to. */
+    type?: boolean | number
+    /** The sale for SALE. */
+    id?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** The level an aggregator fee is restated at. */
+export interface AggregatorFeeScopeInput {
+/** Which level `id` refers to. */
+type: AggregatorFeeScopeType,
+/** The sale for SALE. */
+id: Scalars['ID']}
+
+
+/** What one level restates for an aggregator fee. */
+export interface AggregatorFeeScopeOverrideGenqlSelection{
+    /** The level this restatement belongs to. */
+    scope?: AggregatorFeeScopeGenqlSelection
+    /** DISABLED waives the fee at this level. */
+    status?: boolean | number
+    /** Lower bound on the amount charged, in minor currency units. 0 means no floor. */
+    minimum?: boolean | number
+    /** Upper bound on the amount charged, in minor currency units. 0 means no cap. */
+    maximum?: boolean | number
+    /**
+     * This level's own ladder, lowest portion first. Empty when the fee's ladder
+     * applies with these bounds.
+     */
+    bands?: LadderBandGenqlSelection
+    created?: boolean | number
+    modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A bid increment set defined on the platform. */
+export interface AggregatorIncrementSetGenqlSelection{
+    id?: boolean | number
+    name?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * An account's connection to one aggregator platform, at most one per platform.
+ * The concrete type is the platform. Credentials are never returned.
+ */
+export interface AggregatorIntegrationGenqlSelection{
+    /** Platform this integration lists sales on. */
+    platform?: boolean | number
+    /** When the integration was set up, RFC 3339. */
+    created?: boolean | number
+    /**
+     * When the platform last accepted the stored credentials, RFC 3339. Null means
+     * they have not been verified.
+     */
+    verifiedAt?: boolean | number
+    on_AtgAggregatorIntegration?: AtgAggregatorIntegrationGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** An account's aggregator integrations and the platforms it may connect to. */
+export interface AggregatorIntegrationsGenqlSelection{
+    /**
+     * Integrations set up for the account, at most one per platform. Key entries by
+     * `platform`, not by position.
+     */
+    integrations?: AggregatorIntegrationGenqlSelection
+    /**
+     * Platforms enabled for the account, whether or not an integration is set up.
+     * A platform listed here with no integration can be connected.
+     */
+    enabledPlatforms?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * One item's result on the platform beside its result in Basta. Amounts are in
+ * minor units of the sale's currency.
+ */
+export interface AggregatorItemResultGenqlSelection{
+    /** The Basta item. Empty when `conflictReason` is `ITEM_NOT_FOUND_IN_BASTA`. */
+    itemId?: boolean | number
+    /** The item number the platform shows. */
+    itemNumber?: boolean | number
+    /** The item's id on the platform. */
+    platformItemId?: boolean | number
+    outcome?: boolean | number
+    flags?: boolean | number
+    /** Why the outcome is `CONFLICT`. Null for any other outcome. */
+    conflictReason?: boolean | number
+    /**
+     * The status the platform reports, as the platform names it. `NotListed` when
+     * the platform's results do not list the item.
+     */
+    platformStatus?: boolean | number
+    /** Where the platform says the item sold, as the platform names it. */
+    platformSoldTo?: boolean | number
+    /** The hammer price on the platform. Null when the platform gives none. */
+    platformHammer?: boolean | number
+    /**
+     * `platformBidderId` of the winner in `winners` when the item sold to a bidder on
+     * the platform. Null when the platform names no winner.
+     */
+    platformWinnerId?: boolean | number
+    /**
+     * The winning amount in Basta when the results were read. Null without a
+     * winning bid.
+     */
+    bastaWinningAmount?: boolean | number
+    /**
+     * Whether the winning bid in Basta was placed through this platform. For ATG,
+     * any aggregator bid counts.
+     */
+    bastaWinnerIsAggregatorBid?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** One item's state on an aggregator platform. */
+export interface AggregatorItemSyncGenqlSelection{
+    itemId?: boolean | number
+    /** The item number shown in the sale. */
+    itemNumber?: boolean | number
+    /** The item's id on the platform. Null until it is created there. */
+    externalId?: boolean | number
+    state?: boolean | number
+    issues?: AggregatorSyncIssueGenqlSelection
+    lastError?: AggregatorSyncErrorGenqlSelection
+    imagesUploaded?: boolean | number
+    imagesFailed?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** How many of a sale's items are in each state on the platform. */
+export interface AggregatorItemSyncCountsGenqlSelection{
+    total?: boolean | number
+    created?: boolean | number
+    failed?: boolean | number
+    pending?: boolean | number
+    /**
+     * Items that changed after they were sent and whose update the platform has not
+     * accepted yet.
+     */
+    outOfDate?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A results file: `.xls`, `.xlsx` or `.csv`. */
+export interface AggregatorResultsFileInput {
+/** The file name as uploaded; used only in error details. */
+fileName: Scalars['String'],
+/**
+ * The file's bytes, base64-encoded. At most 2 MiB decoded, and at most 3 MiB
+ * for all files of one import together.
+ */
+contentBase64: Scalars['String']}
+
+
+/** A sale's results as last read from an aggregator platform. */
+export interface AggregatorSaleResultsGenqlSelection{
+    state?: boolean | number
+    /**
+     * When the results were last read successfully, or imported for a platform that
+     * gives results files. Null if no read has succeeded.
+     */
+    fetchedAt?: boolean | number
+    /** Why the last read failed. Set when `state` is `FAILED`. */
+    lastError?: boolean | number
+    /**
+     * One row per item, compared between the platform and Basta: first the items in the
+     * platform's results, in the platform's order, then the items Basta records as won
+     * through the platform that its results do not list. A row may exist on one side only;
+     * `conflictReason` says which.
+     */
+    items?: AggregatorItemResultGenqlSelection
+    /**
+     * The bidders who won items on the platform, each once. Null, with an error,
+     * when the caller may not read clients.
+     */
+    winners?: AggregatorSaleWinnerGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A sale's sync to one aggregator platform. A sale never turned on reads as `DISABLED`. */
+export interface AggregatorSaleSyncGenqlSelection{
+    saleId?: boolean | number
+    platform?: boolean | number
+    /** Whether syncing is turned on for the sale. */
+    enabled?: boolean | number
+    /** User who last turned syncing on. */
+    enabledBy?: boolean | number
+    enabledAt?: boolean | number
+    /** User who last turned syncing off. */
+    disabledBy?: boolean | number
+    disabledAt?: boolean | number
+    state?: boolean | number
+    /**
+     * Since when the sale has been waiting to be published. Set while the state is
+     * `WAITING_FOR_READY`.
+     */
+    waitingSince?: boolean | number
+    /** The sale's id on the platform. Null until it is created there. */
+    externalId?: boolean | number
+    /**
+     * True when the sale changed after it was sent and the platform still shows the
+     * earlier version, because the update was rejected or has not been sent yet.
+     */
+    outOfDate?: boolean | number
+    /** Problems with the sale or its items: found before sending, or a rejected update. */
+    issues?: AggregatorSyncIssueGenqlSelection
+    lastError?: AggregatorSyncErrorGenqlSelection
+    lastSyncedAt?: boolean | number
+    itemCounts?: AggregatorItemSyncCountsGenqlSelection
+    items?: AggregatorItemSyncGenqlSelection
+    /**
+     * The sale's results as read from the platform after the sale closed, compared
+     * with Basta. Null until the results have been read or a read has failed.
+     */
+    results?: AggregatorSaleResultsGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A bidder who won an item on the platform, with the contact details the
+ * platform gives.
+ */
+export interface AggregatorSaleWinnerGenqlSelection{
+    /** The bidder's id on the platform. */
+    platformBidderId?: boolean | number
+    paddleNumber?: boolean | number
+    firstName?: boolean | number
+    lastName?: boolean | number
+    companyName?: boolean | number
+    email?: boolean | number
+    countryCode?: boolean | number
+    match?: boolean | number
+    /**
+     * The client's user id. Set only when `match` is `MATCHED`, by email or by a
+     * house link.
+     */
+    clientUserId?: boolean | number
+    matchReason?: boolean | number
+    /**
+     * Whether the matching client's email is verified. Null unless `matchReason` is
+     * `MATCHED_BY_EMAIL`, and null for results read before this was recorded.
+     */
+    emailVerified?: boolean | number
+    /**
+     * The user ids of the clients that have the winner's email, ordered by id.
+     * Empty unless `matchReason` is `AMBIGUOUS_EMAIL`, and may be empty for results
+     * read before candidates were recorded.
+     */
+    candidateClientUserIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** The last error the platform returned. */
+export interface AggregatorSyncErrorGenqlSelection{
+    /** HTTP status the platform answered with. Null when it did not answer. */
+    httpStatus?: boolean | number
+    message?: boolean | number
+    at?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A problem with a sale or item: found before it was sent, or the platform rejected
+ * an update to it. A rejected item update is an error; a rejected sale update is a
+ * warning.
+ */
+export interface AggregatorSyncIssueGenqlSelection{
+    severity?: boolean | number
+    /** The item the issue is about. Null when it is about the sale. */
+    itemId?: boolean | number
+    /** Stable identifier for the kind of issue. */
+    code?: boolean | number
+    /** What is wrong, in plain words. */
+    message?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A user name and password for an aggregator platform. */
+export interface AggregatorUsernamePasswordInput {username: Scalars['String'],
+/** Write-only: it is never returned. */
+password: Scalars['String']}
+
+
+/** The account's settings for AI assistants connected through the Basta MCP connector. */
+export interface AiAssistantSettingsGenqlSelection{
+    /**
+     * Whether AI assistants may make changes in this account. Off by default. When on, each user still
+     * chooses whether to allow changes when connecting an assistant, and their role still applies.
+     */
+    mcpWriteEnabled?: boolean | number
+    /** The user who turned mcpWriteEnabled on. Null while it is off. */
+    enabledByUserId?: boolean | number
+    /** When mcpWriteEnabled was turned on. Null while it is off. */
+    enabledAt?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -10254,6 +12964,11 @@ export interface ApiKeyGenqlSelection{
     accountId?: boolean | number
     created?: boolean | number
     roles?: boolean | number
+    /**
+     * When the key last authenticated a request, in RFC 3339. Accurate to about a minute.
+     * Null if no use has been recorded.
+     */
+    lastUsedAt?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -10379,7 +13094,7 @@ export interface AppliedTaxGenqlSelection{
     codeName?: boolean | number
     /** How the tax was calculated and printed. */
     application?: boolean | number
-    /** The rate in basis points: 2000 is 20%. */
+    /** The rate in basis points: 2000 is 20%. 0 on a MARGIN hammer row. */
     rateBps?: boolean | number
     /** The amount the tax was calculated on. */
     basisAmount?: boolean | number
@@ -11056,6 +13771,55 @@ email?: (Scalars['String'] | null),
 /** The role to assign. Defaults to OWNER if not provided. */
 role?: (DashboardUserRole | null)}
 
+
+/** An integration listing sales on ATG's Global Auction Platform. */
+export interface AtgAggregatorIntegrationGenqlSelection{
+    /** Always `ATG`. */
+    platform?: boolean | number
+    /** When the integration was set up, RFC 3339. */
+    created?: boolean | number
+    /**
+     * When the platform last accepted the stored credentials, RFC 3339. Null means
+     * they have not been verified.
+     */
+    verifiedAt?: boolean | number
+    /**
+     * The kind of credentials the integration signs in with. With `API_KEY`,
+     * `verifiedAt` stays null and sales block with the issue
+     * `AGGREGATOR_AUTH_UNSUPPORTED` until ATG accepts API keys.
+     */
+    credentialType?: boolean | number
+    /** User name the integration signs in with. Null when it signs in with an API key. */
+    username?: boolean | number
+    /**
+     * The account's client id on the platform, read from the platform when the
+     * credentials are verified.
+     */
+    clientId?: boolean | number
+    /** Platform code sales are listed under. */
+    platformCode?: boolean | number
+    /** Category new items are listed in. */
+    defaultCategoryName?: boolean | number
+    /** Increment set used for listed sales. See `atgIncrementSets`. */
+    incrementSetId?: boolean | number
+    /** Listing type for timed sales. Null means the platform default. */
+    timedListingType?: boolean | number
+    /** Listing type for live sales. Null means the platform default. */
+    liveListingType?: boolean | number
+    /** ISO 3166-1 alpha-2 country code used when a sale has no location. */
+    defaultCountryCode?: boolean | number
+    /** IANA timezone name used when a sale has no timezone. */
+    defaultTimezone?: boolean | number
+    /** Whether item reserves are sent to the platform. */
+    sendReserve?: boolean | number
+    /** VAT rate on the hammer price, in percent. Null means none is sent. */
+    vatRate?: boolean | number
+    /** VAT rate on the buyer's premium, in percent. Null means none is sent. */
+    buyersPremiumVatRate?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface AttachSaleRegistrationPoliciesInput {
 /** Sale ID that the policies should be attached to */
 saleId: Scalars['String'],
@@ -11129,6 +13893,32 @@ export interface AttributionSourceGenqlSelection{
 }
 
 
+/** One item to announce to bidders before the sale starts. */
+export interface AuctionNoticeGenqlSelection{
+    kind?: boolean | number
+    itemId?: boolean | number
+    itemNumber?: boolean | number
+    /** The amendment. Null for a withdrawn item without one. */
+    amendment?: SaleItemAmendmentGenqlSelection
+    /** The item in this sale, with its title, description, estimates and hidden flag. */
+    saleItem?: SaleItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** The notices to read to bidders before a sale starts: every amended item and every withdrawn item. */
+export interface AuctionNoticesGenqlSelection{
+    sale?: SaleGenqlSelection
+    /** When the report was produced (RFC3339). */
+    generatedAt?: boolean | number
+    /** Amended and withdrawn items, hidden ones included, ordered by item number. */
+    notices?: AuctionNoticeGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
 /**
  * A per-account auction symbol: the fixed type and its configured glyph.
  * glyph is null when the account has not configured one.
@@ -11142,7 +13932,9 @@ export interface AuctionSymbolGenqlSelection{
 
 
 /** Input for a single auction symbol glyph. */
-export interface AuctionSymbolInput {type: AuctionSymbolType,glyph?: (Scalars['String'] | null)}
+export interface AuctionSymbolInput {type: AuctionSymbolType,
+/** Up to 16 characters. */
+glyph?: (Scalars['String'] | null)}
 
 
 /** A staff member who authored a note. */
@@ -11154,36 +13946,65 @@ export interface AuthorGenqlSelection{
 }
 
 
+/** A payout bank account: a UK account or an IBAN. */
+export interface BankAccountGenqlSelection{
+    on_UkBankAccount?:UkBankAccountGenqlSelection,
+    on_IbanBankAccount?:IbanBankAccountGenqlSelection,
+    __typename?: boolean | number
+}
+
+
+/** A payout bank account to set. Set exactly one field. */
+export interface BankAccountInput {
+/** A UK account number and sort code. */
+uk?: (UkBankAccountInput | null),
+/** An account named by its IBAN. */
+iban?: (IbanBankAccountInput | null)}
+
+
 /** A consignor's payout bank account. */
 export interface BankDetailsGenqlSelection{
     /** Account holder name. */
     accountName?: boolean | number
-    /** 8-digit account number. */
-    accountNumber?: boolean | number
-    /** 6-digit sort code. */
-    sortCode?: boolean | number
-    /** ISO 3166-1 alpha-2 country of the account (e.g. "GB"). */
+    /** The account: a UK account number and sort code, or an IBAN. */
+    account?: BankAccountGenqlSelection
+    /**
+     * ISO 3166-1 alpha-2 country of the account: "GB" for a UK account, the IBAN's first two
+     * letters for an IBAN.
+     */
     country?: boolean | number
+    /**
+     * @deprecated Use account.
+     * 8-digit account number of a UK account; null for an IBAN.
+     */
+    accountNumber?: boolean | number
+    /**
+     * @deprecated Use account.
+     * 6-digit sort code of a UK account; null for an IBAN.
+     */
+    sortCode?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
 
 
 /**
- * Consignor payout bank details to set. Name/account/sort are required and replace the
- * stored set. Shape is validated server-side (8-digit account number, 6-digit sort
- * code); existence is not checked.
+ * Consignor payout bank details to set; they replace the stored set. Send `account`, or the
+ * deprecated `accountNumber` and `sortCode` for a UK account, never both. The shape is
+ * validated server-side; whether the account exists is not checked.
  */
 export interface BankDetailsInput {
-/** Account holder name. */
+/** Account holder name. At most 255 characters. */
 accountName: Scalars['String'],
-/** 8-digit account number. */
-accountNumber: Scalars['String'],
-/** 6-digit sort code. */
-sortCode: Scalars['String'],
+/** The account: a UK account number and sort code, or an IBAN. */
+account?: (BankAccountInput | null),
+/** 8-digit account number of a UK account. */
+accountNumber?: (Scalars['String'] | null),
+/** 6-digit sort code of a UK account. */
+sortCode?: (Scalars['String'] | null),
 /**
- * ISO 3166-1 alpha-2 country of the account. Optional; defaults to "GB". Only GB is
- * supported for now.
+ * ISO 3166-1 alpha-2 country. Optional; when sent it must match the account: "GB" for a
+ * UK account, the IBAN's first two letters for an IBAN.
  */
 country?: (Scalars['String'] | null)}
 
@@ -11413,6 +14234,11 @@ metadata: TokenMetadata}
 export interface BidsConnectionGenqlSelection{
     edges?: BidsEdgeGenqlSelection
     pageInfo?: PageInfoGenqlSelection
+    /**
+     * True when pageInfo.totalRecords stopped counting at 10,000, so more bids match. Always false when the filter
+     * sets saleId, saleCode or itemId.
+     */
+    totalRecordsIsLowerBound?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -11430,7 +14256,58 @@ export interface BidsFilter {
 /** Returns only bids placed in this sale. */
 saleId?: (Scalars['String'] | null),
 /** Returns only bids placed on this item. */
-itemId?: (Scalars['String'] | null)}
+itemId?: (Scalars['String'] | null),
+/** Returns only bids in the sale with this sale code. Matched case-insensitively, ignoring surrounding whitespace. */
+saleCode?: (Scalars['String'] | null),
+/** Returns only bids placed after this time (RFC 3339), exclusive. */
+placedAfter?: (Scalars['String'] | null),
+/** Returns only bids placed before this time (RFC 3339), exclusive. */
+placedBefore?: (Scalars['String'] | null),
+/**
+ * Returns only bids in sales whose closing date, or live date for live sales, is at or after this time (RFC 3339).
+ * Fails when more than 1000 sales match.
+ */
+saleDateAfter?: (Scalars['String'] | null),
+/**
+ * Returns only bids in sales whose closing date, or live date for live sales, is at or before this time (RFC 3339).
+ * Fails when more than 1000 sales match.
+ */
+saleDateBefore?: (Scalars['String'] | null),
+/** Returns only bids with an amount at or above this, in minor currency units. */
+minAmount?: (Scalars['Int'] | null),
+/** Returns only bids with an amount at or below this, in minor currency units. */
+maxAmount?: (Scalars['Int'] | null),
+/** Returns only bids from these origins. */
+bidOrigins?: (BidOriginType[] | null),
+/**
+ * Returns only bids on items whose title, subtitle, description or item number match this text.
+ * Only items the search index lists as having bids are matched.
+ * Fails when more than 1000 items with bids match.
+ */
+itemQuery?: (Scalars['String'] | null),
+/**
+ * Returns only bids on the item with this item number. Requires saleId or saleCode.
+ * Only items the search index lists as having bids are matched.
+ */
+itemNumber?: (Scalars['Int'] | null),
+/**
+ * Returns only bids on items of any of these item types, given as item type paths.
+ * Only items the search index lists as having bids are matched.
+ * Fails when more than 1000 items with bids match.
+ */
+itemTypes?: (Scalars['String'][] | null),
+/**
+ * Returns only bids on items by any of these creators, given as creator paths.
+ * Only items the search index lists as having bids are matched.
+ * Fails when more than 1000 items with bids match.
+ */
+creators?: (Scalars['String'][] | null),
+/**
+ * Returns only bids by clients whose name, email, client number or username match this text.
+ * Matches nothing on accounts where bidders sign in with Basta.
+ * Fails when more than 1000 clients match.
+ */
+clientQuery?: (Scalars['String'] | null)}
 
 export interface BlockUserInput {
 /** User ID */
@@ -11560,7 +14437,10 @@ currency?: (Currency | null)}
 export interface BuyerPremiumScopeInput {
 /** Which level `id` refers to. */
 type: BuyerPremiumWriteScopeType,
-/** The item for SALE_ITEM, the item type for ITEM_TYPE, the sale genre for SALE_GENRE. */
+/**
+ * The item for SALE_ITEM, the item type for ITEM_TYPE, the sale genre for SALE_GENRE,
+ * the sale for SALE.
+ */
 id: Scalars['ID'],
 /** Required for SALE_ITEM and rejected on every other level. */
 saleId?: (Scalars['ID'] | null)}
@@ -11623,7 +14503,7 @@ export interface CanceledLatestBidOnItemGenqlSelection{
  * details are exposed — never a full card number.
  */
 export interface CardGenqlSelection{
-    /** Card identifier */
+    /** Card identifier. Pass it to `setUserDefaultPaymentMethod` and `removeUserPaymentMethod`. */
     id?: boolean | number
     /** Card brand (e.g. "visa" or "mastercard") */
     brand?: boolean | number
@@ -11633,6 +14513,8 @@ export interface CardGenqlSelection{
     expMonth?: boolean | number
     /** Expiry year, four digits */
     expYear?: boolean | number
+    /** True for the user's default card, the one their payments are charged to. */
+    isDefault?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -11820,6 +14702,26 @@ export interface CelVariableGenqlSelection{
 }
 
 
+/** An item that kept its item type in a bulk item type change. */
+export interface ChangeItemTypeFailureGenqlSelection{
+    itemId?: boolean | number
+    reason?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ChangeItemTypesPayloadGenqlSelection{
+    /** The items now on the item type, including any that already were. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account, are deleted, or have no content yet. These were not changed. */
+    skippedItemIds?: boolean | number
+    /** Items this call did not change, with the reason. The other items still changed. */
+    failures?: ChangeItemTypeFailureGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
 /**
  * A charge the account applies to lots, in one currency. An account that sells in
  * several currencies configures the same charge once per currency, and a lot is
@@ -11974,6 +14876,33 @@ id: Scalars['ID'],
 /** Required for SALE_ITEM and rejected on every other level. */
 saleId?: (Scalars['ID'] | null)}
 
+export interface ClearItemShippingProfilesPayloadGenqlSelection{
+    /** The items that were found, with no shipping profile. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ClearItemSiteLocationsPayloadGenqlSelection{
+    /** The items that were found, with no site or location. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ClearItemStaffLeadsPayloadGenqlSelection{
+    /** The items that were found, with no staff lead. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface ClearItemsAppraisalInput {appraisalId: Scalars['String'],
 /**
  * Ids of the items to remove, at most 1000 distinct ids. Each item must be in this
@@ -11987,6 +14916,19 @@ export interface ClearItemsAppraisalPayloadGenqlSelection{
     appraisal?: AppraisalGenqlSelection
     /** Number of items removed. */
     count?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Result of clearUsersClientLead. Ids are returned in lowercase. */
+export interface ClearUsersClientLeadPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that had no client lead. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -12046,6 +14988,21 @@ export interface ConditionReportGenqlSelection{
 
 
 /**
+ * Contact details staff typed in for a requester who is not picked as a client. The email is reduced to its
+ * bare address, trimmed and lower-cased; when a client of the house has exactly that email on file, the
+ * request is linked to that client. A new request keeps the typed name and phone; when that email already
+ * has an open request on the lot, the ask is added to it and the request keeps its first contact details.
+ * A client stored with capitals isn't matched, and if the client lookup fails the request is still saved,
+ * unlinked: pick the client to be sure.
+ */
+export interface ConditionReportContactInput {
+/** Required, not blank. */
+name: Scalars['String'],
+/** Required, not blank. Requests are matched to an open request on the lot by this email, case-insensitively. */
+email: Scalars['String'],phone?: (Scalars['String'] | null)}
+
+
+/**
  * A client's request for a lot's condition report. Every ask about the same lot from the same
  * email while the request is open is one more message on it.
  */
@@ -12057,7 +15014,11 @@ export interface ConditionReportRequestGenqlSelection{
     status?: boolean | number
     /** Who asked, as given with the first ask. */
     contact?: ConditionReportRequestContactGenqlSelection
-    /** The client's user id when they were logged in and asked with their account's email. Null otherwise. */
+    /**
+     * The client's user id when the request is linked to a client of the house: one who asked on the
+     * website while logged in with their account's email, one staff picked, or the client with exactly the
+     * email staff typed. Null otherwise.
+     */
     clientUserId?: boolean | number
     saleId?: boolean | number
     itemId?: boolean | number
@@ -12074,8 +15035,16 @@ export interface ConditionReportRequestGenqlSelection{
     conditionReport?: ConditionReportGenqlSelection
     /** When the request was made (RFC3339). */
     createdAt?: boolean | number
-    /** When the request was last changed, by a repeat ask or an assignment (RFC3339). */
+    /** When the request was last changed, by a repeat ask, an assignment, a status change or a reply (RFC3339). */
     modifiedAt?: boolean | number
+    /**
+     * How many distinct requesters (by email, case-insensitive) have an OPEN request on this
+     * request's lot, this request included when it is open. 0 when none are waiting, null when the
+     * count can't be loaded right now.
+     */
+    lotRequesterCount?: boolean | number
+    /** Every reply to this request, oldest first. A request reopened and replied to again has more than one. */
+    replies?: ConditionReportRequestReplyGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -12141,6 +15110,51 @@ export interface ConditionReportRequestMessageGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** One reply to a condition report request. */
+export interface ConditionReportRequestReplyGenqlSelection{
+    method?: boolean | number
+    /** The staff member who replied. */
+    repliedBy?: ConditionReportRequestStaffMemberGenqlSelection
+    /** When the reply was recorded (RFC3339). */
+    createdAt?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A staff member of the house. */
+export interface ConditionReportRequestStaffMemberGenqlSelection{
+    /** The staff member's identity id, the same id space as DashboardMember.userId. */
+    userId?: boolean | number
+    /**
+     * The staff member's display name, from the identity provider.
+     * Null if the identity could not be resolved.
+     */
+    name?: boolean | number
+    /**
+     * The staff member's email address, from the identity provider.
+     * Null if the identity could not be resolved.
+     */
+    email?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Who asked for the condition report. Set exactly one field. */
+export interface ConditionReportRequesterInput {
+/**
+ * A client of the house. The name and email are taken from the client's record, which must have an
+ * email, and the request is linked to the client.
+ */
+clientUserId?: (Scalars['ID'] | null),
+/**
+ * Contact details typed in by staff. The request is linked to the house's client with exactly this
+ * email when one exists, and is otherwise not linked.
+ */
+contact?: (ConditionReportContactInput | null)}
 
 export interface ConditionReportRequestsConnectionGenqlSelection{
     edges?: ConditionReportRequestEdgeGenqlSelection
@@ -12213,6 +15227,11 @@ export interface ConsignmentGenqlSelection{
      * consignor's combined advice for the sale.
      */
     reportSeparately?: boolean | number
+    /**
+     * When true, a statement that receives one of this consignment's items is put on
+     * hold, once per statement; a later release by hand is kept.
+     */
+    holdStatementsOnCreate?: boolean | number
     /** When the consignment was created (RFC3339). */
     created?: boolean | number
     /** When the consignment was last modified (RFC3339). */
@@ -12222,9 +15241,10 @@ export interface ConsignmentGenqlSelection{
     /** Id of the user that last modified the consignment. */
     modifiedByUserId?: boolean | number
     /**
-     * The charges that apply to lots in this consignment, already restated for
-     * it. Falls back to the account when this consignment does not restate one;
-     * `appliesAt` on each says which level supplied the values.
+     * The charges restated for this consignment, falling back to the account
+     * where it restates none; `appliesAt` on each says which level supplied the
+     * values. A lot in this consignment uses its main consignor's own charge
+     * before the account's, so read the lot's `charges` for what applies to it.
      */
     charges?: (ChargeConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (ChargeOptions | null)} })
     /** Every revision of this consignment's contract, newest first. */
@@ -12532,7 +15552,7 @@ export interface ContentDiffGenqlSelection{
     inSync?: boolean | number
     /** The drifting keys. Empty when in sync. */
     entries?: ContentDiffEntryGenqlSelection
-    /** Target keys not present as public fields in the item's schema. Names only. */
+    /** Target keys the item's schema does not declare. Names only. */
     removableKeys?: boolean | number
     /** Creator-set drift. Null when not computed (e.g. non-SALE_ITEM target). */
     creators?: GroupSyncDiffGenqlSelection
@@ -12716,6 +15736,34 @@ email: Scalars['String'],
 /** Referral token. Must be unique within the account. */
 token: Scalars['String']}
 
+
+/**
+ * Input for creating an aggregator fee. It is enabled and charges nothing until
+ * its bands are set.
+ */
+export interface CreateAggregatorFeeInput {
+/** The platform's id from Account.aggregators. */
+aggregatorId: Scalars['ID'],
+/** Cannot be changed later. */
+currency: Currency,
+/** Name shown to buyers on the order and invoice. */
+label: Scalars['String'],
+/** Defaults to FLAT. */
+calculationType?: (AggregatorFeeCalculationType | null),
+/** In minor currency units. Omit or pass 0 for no floor. */
+minimum?: (Scalars['Int'] | null),
+/** In minor currency units. Omit or pass 0 for no cap. */
+maximum?: (Scalars['Int'] | null),
+/** Accounting code for the fee. Omit to leave it without one. */
+accountCodeId?: (Scalars['ID'] | null),
+/**
+ * Tax code for the fee. IMPORT and MARGIN codes are refused. Omit to leave it
+ * without one. Setting it requires WRITE_TAX.
+ */
+taxCodeId?: (Scalars['ID'] | null),
+/** Defaults to false. */
+vatExemptFollowsBuyer?: (Scalars['Boolean'] | null)}
+
 export interface CreateAppraisalDocumentTemplateVersionInput {
 /** The appraisal type the template is used for. */
 type: AppraisalType,
@@ -12759,6 +15807,39 @@ filename: Scalars['String'],
 /** Optional client-assigned external identifier. */
 externalId?: (Scalars['String'] | null)}
 
+
+/** Credentials and listing settings for ATG's Global Auction Platform. */
+export interface CreateAtgAggregatorIntegrationInput {
+/**
+ * Credentials the integration signs in with. A username and password are checked
+ * with the platform before anything is saved; an API key is saved without being
+ * verified.
+ */
+credentials: AggregatorCredentialsInput,
+/** Platform code sales are listed under. */
+platformCode: Scalars['String'],
+/** Category new items are listed in. */
+defaultCategoryName: Scalars['String'],
+/**
+ * Increment set used for listed sales. Optional; sales block with `INCREMENT_SET_MISSING` until it is set.
+ * List the choices with `atgIncrementSets` after connecting.
+ */
+incrementSetId?: (Scalars['String'] | null),
+/** Listing type for timed sales. Omit to use the platform default. */
+timedListingType?: (Scalars['String'] | null),
+/** Listing type for live sales. Omit to use the platform default. */
+liveListingType?: (Scalars['String'] | null),
+/** ISO 3166-1 alpha-2 country code used when a sale has no location. */
+defaultCountryCode?: (Scalars['String'] | null),
+/** IANA timezone name used when a sale has no timezone, for example `Europe/London`. */
+defaultTimezone?: (Scalars['String'] | null),
+/** Whether item reserves are sent to the platform. Defaults to false. */
+sendReserve?: (Scalars['Boolean'] | null),
+/** VAT rate on the hammer price, in percent. */
+vatRate?: (Scalars['Float'] | null),
+/** VAT rate on the buyer's premium, in percent. */
+buyersPremiumVatRate?: (Scalars['Float'] | null)}
+
 export interface CreateAttributionChannelInput {name: Scalars['String'],selfServiceOnly?: (Scalars['Boolean'] | null)}
 
 export interface CreateAttributionSourceInput {name: Scalars['String'],public?: (Scalars['Boolean'] | null)}
@@ -12788,8 +15869,9 @@ externalId?: (Scalars['String'] | null),
 accountCodeId?: (Scalars['ID'] | null),
 /**
  * Tax code for the premium, overriding the item type's and the account's
- * charge code. IMPORT codes are refused: import VAT applies to the hammer only.
- * Omit to leave it without one. Setting it requires WRITE_TAX.
+ * charge code. IMPORT and MARGIN codes are refused: import VAT applies to the
+ * hammer only and a margin code only marks the lot as under the scheme. Omit
+ * to leave it without one. Setting it requires WRITE_TAX.
  */
 taxCodeId?: (Scalars['ID'] | null)}
 
@@ -12828,11 +15910,16 @@ maximum?: (Scalars['Int'] | null),
 /** Accounting code for the charge. Omit to leave it without one. */
 accountCodeId?: (Scalars['ID'] | null),
 /**
- * Tax code for the charge, overriding the item type's and the account's charge code.
- * IMPORT codes are refused: import VAT applies to the hammer only. Omit to
- * leave it without one. Setting it requires WRITE_TAX.
+ * Tax code for the charge, overriding the item type's and the account's charge
+ * code. IMPORT and MARGIN codes are refused: import VAT applies to the hammer
+ * only and a margin code only marks the lot as under the scheme. Omit to leave
+ * it without one. Setting it requires WRITE_TAX.
  */
 taxCodeId?: (Scalars['ID'] | null)}
+
+export interface CreateClientFromAggregatorWinnerInput {saleId: Scalars['ID'],platform: AggregatorPlatform,
+/** The winner's `platformBidderId` in the sale's results. */
+platformBidderId: Scalars['String']}
 
 export interface CreateClientRelationshipInput {
 /** Id of the client the relationship is recorded for (`User.id`). */
@@ -12841,6 +15928,32 @@ userId: Scalars['ID'],
 relatedUserId: Scalars['ID'],type: ClientRelationshipType,
 /** Up to 1000 characters. Required when `type` is OTHER. */
 reason?: (Scalars['String'] | null)}
+
+export interface CreateConditionReportRequestInput {
+/**
+ * A new UUID the caller generates for this ask. Sending the same requestId again returns the
+ * request it was logged on instead of logging the ask twice, so a failed call is safe to retry.
+ */
+requestId: Scalars['ID'],saleId: Scalars['String'],
+/**
+ * The lot's item id. The lot must be in an English sale of the account and must not have closed:
+ * a closed or processing sale or lot is refused (400). Dutch lots are refused for now.
+ */
+itemId: Scalars['String'],requester: ConditionReportRequesterInput,channel: ConditionReportRequestManualChannel,
+/** What the requester asked. Null or blank: no text. */
+message?: (Scalars['String'] | null)}
+
+export interface CreateConditionReportRequestPayloadGenqlSelection{
+    /** The request the ask was logged on. */
+    request?: ConditionReportRequestGenqlSelection
+    /**
+     * True when a new request was opened. False when the ask was added to the requester's open
+     * request on the lot, or when this requestId had already been logged.
+     */
+    created?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 export interface CreateConsignmentContractTemplateVersionInput {
 /** At most 200 characters. */
@@ -12888,7 +16001,13 @@ consignmentStaffUserIds?: (Scalars['String'][] | null),
  * When true, the consignment gets its own sale advice instead of joining its main
  * consignor's combined advice for the sale. Omitted or null stores false.
  */
-reportSeparately?: (Scalars['Boolean'] | null)}
+reportSeparately?: (Scalars['Boolean'] | null),
+/**
+ * When true, a statement that receives one of this consignment's items is put on
+ * hold, once per statement; a later release by hand is kept.
+ * Omitted or null stores false.
+ */
+holdStatementsOnCreate?: (Scalars['Boolean'] | null)}
 
 
 /**
@@ -12904,7 +16023,10 @@ yearFrom?: (Scalars['String'] | null),
 yearTo?: (Scalars['String'] | null),
 /** Nationality of the creator, as free text. Surrounding whitespace is trimmed; empty is treated as not set. */
 nationality?: (Scalars['String'] | null),
-/** Biography as rich-text HTML, at most 20 KB. Disallowed markup is removed; empty is treated as not set. */
+/**
+ * Biography as rich-text HTML, at most 20 KB, also measured after special characters
+ * such as & and quotes are escaped. Disallowed markup is removed; empty is treated as not set.
+ */
 biography?: (Scalars['String'] | null)}
 
 
@@ -12977,10 +16099,33 @@ location?: (Scalars['String'] | null),
 status?: (ItemLifecycleStatus | null),
 /** Kratos identity ID of the staff member to assign as lead. */
 staffLeadUserId?: (Scalars['String'] | null),
-/** CITES licence number. */
+/**
+ * CITES licence number, trimmed. It is saved on the house's CITES requirement, which is
+ * created if missing; the save fails if another requirement uses the name CITES. If the
+ * number cannot be saved, the item is not created.
+ */
 citesLicenceNumber?: (Scalars['String'] | null)}
 
 export interface CreateItemNoteInput {itemId: Scalars['String'],note: Scalars['String']}
+
+
+/** Creates an item requirement. Values are trimmed before they are checked and saved. */
+export interface CreateItemRequirementInput {
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** What the requirement is for. Omit or pass null for no purpose. */
+purpose?: (ItemRequirementPurpose | null),
+/** Up to 16 characters. */
+glyph?: (Scalars['String'] | null),
+/** Up to 2000 characters. */
+displayText?: (Scalars['String'] | null),visibility: ItemRequirementVisibility,
+/**
+ * At most 5 variables, each without an id: ids are assigned when the requirement
+ * is created. A CITES requirement gets its Licence number variable automatically,
+ * and it counts toward the five, so send at most 4 others, none labelled
+ * "Licence number".
+ */
+variables?: (ItemRequirementVariableInput[] | null)}
 
 
 /**
@@ -13033,9 +16178,15 @@ fees?: (CreatePaymentOrderLineFeeInput[] | null)}
 export interface CreateOrderLineInput {
 /** OrderId that order line belongs to */
 orderId: Scalars['ID'],
-/** ItemId that order line belongs to */
-itemId: Scalars['String'],
-/** Amount of the order line in minor currency unit */
+/**
+ * ItemId that order line belongs to. Omit to add a charge line, which has no
+ * item.
+ */
+itemId?: (Scalars['String'] | null),
+/**
+ * Amount of the order line in minor currency unit. Must be 0 on a line with no
+ * item.
+ */
 amount: Scalars['Int'],
 /** Description of the order line */
 description: Scalars['String'],
@@ -13066,7 +16217,14 @@ export interface CreatePaymentOrderLineFeeInput {
 /** Fee description */
 description: Scalars['String'],
 /** Fee amount in minor currency unit */
-amount: Scalars['Int']}
+amount: Scalars['Int'],
+/**
+ * Set to charge this fee from one of the account's enabled buyer's premiums, in
+ * the order's currency. Required on every fee of a line with no item, and not
+ * allowed on a line with an item or when creating an order. The amount is the
+ * one given and `description` is the charge's name.
+ */
+buyerPremiumId?: (Scalars['ID'] | null)}
 
 export interface CreatePaymentOrderLineInput {
 /** ItemId that order line belongs to (optional to be backwards compatible) */
@@ -13243,6 +16401,28 @@ accountNotificationEmail: Scalars['String'],
  */
 timezone?: (Scalars['String'] | null)}
 
+
+/** Creates a shipping profile. The name is trimmed before it is checked and saved. */
+export interface CreateShippingProfileInput {
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** Cannot be changed later. */
+currency: Currency,
+/** Positive, at most maxWeightGrams when that is set. Omit for none. */
+defaultWeightGrams?: (Scalars['Int'] | null),
+/** Positive. Omit for no limit. */
+maxWeightGrams?: (Scalars['Int'] | null),
+/** Zero or more, in minor units of the currency. Omit for no limit. */
+maxValue?: (Scalars['Int'] | null)}
+
+
+/** Creates a shipping zone. The name is trimmed before it is checked and saved. */
+export interface CreateShippingZoneInput {
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** Countries already in another zone of the account are refused. */
+countries: Country[]}
+
 export interface CreateSiteInput {name: Scalars['String'],addressLine1?: (Scalars['String'] | null),addressLine2?: (Scalars['String'] | null),addressCity?: (Scalars['String'] | null),addressPostalCode?: (Scalars['String'] | null),addressCountryIso?: (Scalars['String'] | null),addressState?: (Scalars['String'] | null),phone?: (Scalars['String'] | null),email?: (Scalars['String'] | null),openingHours?: (Scalars['String'] | null),collectionInstructions?: (Scalars['String'] | null),appointmentRequired?: Scalars['Boolean'],
 /**
  * Case-sensitive canonical IANA timezone name (e.g. Europe/London, not
@@ -13288,7 +16468,13 @@ isPhoneClerk?: (Scalars['Boolean'] | null),
  * Free-text notes about the staff member as a phone clerk, such as languages or
  * availability. Surrounding whitespace is trimmed; at most 2,000 characters. Defaults to empty.
  */
-phoneClerkNotes?: (Scalars['String'] | null)}
+phoneClerkNotes?: (Scalars['String'] | null),
+/**
+ * Biography as rich-text HTML, at most 20 KB, also measured after special characters
+ * such as & and quotes are escaped. Disallowed markup is removed; empty is
+ * treated as not set.
+ */
+biography?: (Scalars['String'] | null)}
 
 export interface CreateStreamChannelInput {
 /** Name of the channel. */
@@ -13306,8 +16492,8 @@ name: Scalars['String'],
 /** Cannot be changed later. MARGIN and IMPORT are refused under regime OTHER. */
 application: TaxApplication,
 /**
- * The rate in basis points, 0 to 10000. Must be 0 for EXEMPT and OUTSIDE_SCOPE
- * and above 0 for IMPORT. Cannot be changed later.
+ * The rate in basis points, 0 to 10000. Must be 0 for MARGIN, EXEMPT and
+ * OUTSIDE_SCOPE and above 0 for IMPORT. Cannot be changed later.
  */
 rateBps: Scalars['Int'],
 /**
@@ -13369,7 +16555,9 @@ marketplaceEntityId?: (Scalars['String'] | null),
  */
 staffProfileId?: (Scalars['String'] | null),
 /** Which list of the item or lot the image belongs to. CONDITION is only valid with the ITEM and SALE_ITEM image types. */
-kind?: (ImageKind | null)}
+kind?: (ImageKind | null),
+/** Item and lot images only. True uploads the image as private; omit or false for public. */
+private?: (Scalars['Boolean'] | null)}
 
 
 /**
@@ -13504,6 +16692,12 @@ export interface DeleteAccountFeeInput {id: Scalars['String']}
 export interface DeleteActionHookSubscriptionInput {id: Scalars['ID']}
 
 
+/** Input for removing what an aggregator fee does at one level. */
+export interface DeleteAggregatorFeeAtScopeInput {aggregatorFeeId: Scalars['ID'],
+/** Removing a level that was never set is accepted unchanged. */
+scope: AggregatorFeeScopeInput}
+
+
 /**
  * Input for removing what a premium does at one level, so the next level out
  * applies there instead.
@@ -13612,6 +16806,23 @@ export interface DeleteSalePayloadGenqlSelection{
 export interface DeleteSaleRegistrationInput {
 /** Registration ID to delete */
 registrationId: Scalars['String']}
+
+
+/**
+ * The scope of a tax code removal. Give exactly one of itemTypeIds or itemIds,
+ * with 1 to 500 entries, each listed once.
+ */
+export interface DeleteTaxCodesInput {
+/**
+ * Remove the codes of up to 500 item types, so their lots use the account's
+ * defaults. Item types without codes are skipped.
+ */
+itemTypeIds?: (Scalars['ID'][] | null),
+/**
+ * Remove the code from up to 500 items, so they use their item type's code or
+ * the account's default. Items without a code are skipped.
+ */
+itemIds?: (Scalars['ID'][] | null)}
 
 
 /** Input for deleting a user address */
@@ -14047,6 +17258,24 @@ export interface GenerateConsignmentContractInput {consignmentId: Scalars['Strin
  */
 currency?: (Currency | null)}
 
+export interface GeneratePostsaleAdvicesInput {saleId: Scalars['String'],
+/** Only generate the advices of these main consignors. Omitted or empty generates every advice of the sale. */
+consignorUserIds?: (Scalars['String'][] | null),
+/** Only generate the advice that covers this consignment. */
+consignmentId?: (Scalars['String'] | null)}
+
+export interface GeneratePostsaleAdvicesResultGenqlSelection{
+    /**
+     * The generated revisions. An advice whose items, results and document are unchanged since its
+     * GENERATED revision is returned unchanged.
+     */
+    advices?: PostsaleAdviceGenqlSelection
+    /** Items of the sale that are on no advice, with the reason. Not narrowed by the input's filters. */
+    skipped?: PresaleAdviceSkippedItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface GeneratePresaleAdvicesInput {saleId: Scalars['String'],
 /** Only generate the advices of these main consignors. Omitted or empty generates every advice of the sale. */
 consignorUserIds?: (Scalars['String'][] | null),
@@ -14106,7 +17335,7 @@ export interface GroupSyncDiffGenqlSelection{
     added?: boolean | number
     /** Members removed from the target. */
     removed?: boolean | number
-    /** True when added and removed are both empty. */
+    /** True when added and removed are both empty. For images, a differing private flag on a shared image also makes it false. */
     inSync?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
@@ -14152,6 +17381,15 @@ export interface HighlightedSaleItemEdgeGenqlSelection{
 }
 
 
+/** Input for holding or releasing a statement. */
+export interface HoldStatementInput {
+/**
+ * Why, at most 1000 characters as sent, spaces included. Leading and trailing
+ * spaces are dropped, and what remains must not be empty.
+ */
+reason: Scalars['String']}
+
+
 /**
  * HttpHeader contains custom http request header information to be included in Action Hooks.
  * All Action Hooks are sent with the {"Content-Type": "application/json"} header by default.
@@ -14166,6 +17404,28 @@ export interface HttpHeaderGenqlSelection{
 
 /** Input to include custom header key-value pairs with Action Hook requests. */
 export interface HttpHeaderInput {key: Scalars['String'],value: Scalars['String']}
+
+
+/** A bank account named by its IBAN. */
+export interface IbanBankAccountGenqlSelection{
+    /** The IBAN, without spaces and in capitals. */
+    iban?: boolean | number
+    /** The BIC (SWIFT code) in capitals; null when none was given. */
+    bic?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A bank account named by its IBAN. */
+export interface IbanBankAccountInput {
+/**
+ * The IBAN. Spaces are ignored and letters may be any case. The country, length and check
+ * digits are validated.
+ */
+iban: Scalars['String'],
+/** Optional BIC (SWIFT code), 8 or 11 characters. */
+bic?: (Scalars['String'] | null)}
 
 
 /**
@@ -14197,6 +17457,11 @@ export interface ImageGenqlSelection{
     order?: boolean | number
     /** Optional unique external identifier. */
     externalId?: boolean | number
+    /**
+     * True when staff marked this item or lot image private; it is never shown to bidders.
+     * Always false for sale and account images.
+     */
+    private?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -14223,6 +17488,13 @@ export interface ImageWithAssociationsGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+export interface ImportAggregatorSaleResultsInput {saleId: Scalars['ID'],
+/**
+ * `INVALUABLE` takes its two results files in any order; `LIVE_AUCTIONEERS`
+ * takes one.
+ */
+platform: AggregatorPlatform,files: AggregatorResultsFileInput[]}
 
 
 /** Configuration for a notification sent in response to an event. */
@@ -14305,6 +17577,90 @@ export interface InvoiceGenqlSelection{
      * from another system, and for a moment after issue while it renders.
      */
     download?: DocumentDownloadGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * Lightweight invoice type for search results: one per order, with the invoice number,
+ * client, money and payment state. Fetch the full order by id via order() to drill in.
+ * Amounts are in minor currency units.
+ */
+export interface InvoiceBannerGenqlSelection{
+    /** Order ID */
+    id?: boolean | number
+    /** Account ID */
+    accountId?: boolean | number
+    /** Invoice number, e.g. INV-0042. Null until the order is first published. */
+    invoiceNumber?: boolean | number
+    /** The invoice number as a number, e.g. 42 for INV-0042. Null until the order is first published. */
+    invoiceSequence?: boolean | number
+    /** Order title */
+    title?: boolean | number
+    /** Status of the order */
+    status?: boolean | number
+    /** How much of the invoice has been paid */
+    paymentProgress?: boolean | number
+    /** Sale ID. Null when the order is not part of a sale. */
+    saleId?: boolean | number
+    /** Currency. An invoice in a currency this enum lacks is left out of search results but still counted in totalCount. */
+    currency?: boolean | number
+    /** User id of the buyer, as on PaymentOrder.userId. Null when the order has no buyer. */
+    clientUserId?: boolean | number
+    /** Display name of the buyer */
+    clientName?: boolean | number
+    /** Client number of the buyer. Null when the buyer has no client number. */
+    clientNumber?: boolean | number
+    /** Email of the buyer */
+    clientEmail?: boolean | number
+    /** Name on the order's billing address */
+    billingName?: boolean | number
+    /** Buyer email printed on the issued invoice. Null when it is the same as clientEmail. */
+    invoiceEmail?: boolean | number
+    /** Billing company and the company printed on the issued invoice, without duplicates. */
+    companies?: boolean | number
+    /** External ID */
+    externalId?: boolean | number
+    /** Number of lines on the order */
+    lineCount?: boolean | number
+    /** Item numbers of the items on the order */
+    itemNumbers?: boolean | number
+    /**
+     * Checks some item on the order needs before release: WORK_OF_ART and GUN_LICENCE, from the
+     * item requirements ticked on the items when the invoice was last indexed. A tick changed
+     * since can take a moment to show, or until a reindex, so this can miss a warning. Read
+     * the order's OrderLine.itemRequirements for the current ticks; an order line's SaleItem
+     * holds the lot's copy frozen at close.
+     */
+    requirementPurposes?: boolean | number
+    /**
+     * Total including tax of the issued invoice. Before an invoice is issued, and after it
+     * is cancelled, the hammer plus buyer fees over all lines.
+     */
+    total?: boolean | number
+    /** Received against the invoice, net of refunds. */
+    amountPaid?: boolean | number
+    /** Given back to the buyer. */
+    amountRefunded?: boolean | number
+    /** Balance outstanding: total less the payments received. A refund does not add to it; zero for a cancelled order. */
+    amountDue?: boolean | number
+    /** Methods of the payments received, each once, in the order first received. */
+    paymentMethods?: boolean | number
+    /** Unix timestamp when the order was created */
+    createdTimestamp?: boolean | number
+    /** Unix timestamp when the order was first published. Null until then. */
+    publishedTimestamp?: boolean | number
+    /** Unix timestamp when the standing invoice was issued. Null without one. */
+    issuedTimestamp?: boolean | number
+    /** Unix timestamp when the order is due. Null when no due date is set. */
+    dueTimestamp?: boolean | number
+    /** Unix timestamp (00:00 UTC of the day received) of the latest payment. Null when nothing has been received. */
+    lastPaymentTimestamp?: boolean | number
+    /** Unix timestamp when the order was cancelled. Null unless cancelled. */
+    cancelledTimestamp?: boolean | number
+    /** Unix timestamp of the order's last change */
+    modifiedTimestamp?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -14523,8 +17879,16 @@ export interface ItemGenqlSelection{
     photographyWorkflowStatus?: boolean | number
     /** The dashboard member currently assigned as staff lead for this item. */
     staffLead?: DashboardMemberGenqlSelection
+    /** The item's shipping profile, archived profiles included. Null when it has none. */
+    shippingProfile?: ShippingProfileGenqlSelection
     /** CITES licence number, when the item is subject to CITES regulations. */
     citesLicenceNumber?: boolean | number
+    /**
+     * The account's item requirements ticked on this item, ordered by requirement name,
+     * followed by requirements that apply automatically, such as ARR. Returns an error
+     * rather than an empty list when the requirements cannot be read.
+     */
+    requirements?: ItemRequirementAssignmentGenqlSelection
     /**
      * The account's inventory number for this item: sequential per account and assigned
      * when the item is created. It is not the item's position in a sale.
@@ -14533,6 +17897,12 @@ export interface ItemGenqlSelection{
     inventoryNumber?: boolean | number
     /** Timestamp when the item was created. */
     created?: boolean | number
+    /**
+     * The tax code set on this item for its hammer price. Null when the item has
+     * none of its own, in which case its item type's code or the account's default
+     * applies.
+     */
+    hammerTaxCode?: TaxCodeGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -14895,6 +18265,98 @@ highEstimate?: (Scalars['Int'] | null),
 /** Reserve type for the item. */
 reserveType?: (ReserveType | null)}
 
+
+/**
+ * A requirement the auction house defines and ticks on items, such as a licence or
+ * a VAT treatment.
+ */
+export interface ItemRequirementGenqlSelection{
+    id?: boolean | number
+    accountId?: boolean | number
+    /** Staff-facing name, unique among the account's active requirements ignoring case. */
+    name?: boolean | number
+    /** What the requirement is for. Null when it has no purpose. */
+    purpose?: boolean | number
+    /** Symbol shown next to lots that carry the requirement. Null when none is set. */
+    glyph?: boolean | number
+    /** Plain text shown to bidders. Null when none is set. */
+    displayText?: boolean | number
+    visibility?: boolean | number
+    /** Values entered per item when the requirement is ticked, in order. */
+    variables?: ItemRequirementVariableGenqlSelection
+    /** When the requirement was archived (RFC3339 with fractional seconds). Null means active. */
+    archivedAt?: boolean | number
+    /** When the requirement was created (RFC3339 with fractional seconds). */
+    created?: boolean | number
+    /**
+     * When the requirement was last modified (RFC3339 with fractional seconds).
+     * Send it back unchanged as expectedModified when updating.
+     */
+    modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** An item requirement ticked on an item, with the values entered for it. */
+export interface ItemRequirementAssignmentGenqlSelection{
+    /** The account's requirement definition. Archived requirements are included. */
+    requirement?: ItemRequirementGenqlSelection
+    /**
+     * One entry per variable on the requirement, in the requirement's order. A variable
+     * with no value reads as an empty string.
+     */
+    values?: ItemRequirementValueGenqlSelection
+    /** True for ARR: shown because ARR applies to the item; it cannot be ticked or edited here. */
+    computed?: boolean | number
+    /**
+     * When the values last changed (RFC3339 with fractional seconds). Null for computed entries
+     * and for a CITES licence number not yet saved on the CITES requirement.
+     */
+    modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A requirement to tick on an item, with a value for each of its variables. */
+export interface ItemRequirementAssignmentInput {requirementId: Scalars['String'],
+/** Exactly one value per variable on the requirement. Omit for a requirement without variables. */
+values?: (ItemRequirementValueInput[] | null)}
+
+
+/** The value entered for one variable of an item requirement. */
+export interface ItemRequirementValueGenqlSelection{
+    variableId?: boolean | number
+    label?: boolean | number
+    value?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A value for one variable of an item requirement. Values are trimmed; up to 500 characters. */
+export interface ItemRequirementValueInput {variableId: Scalars['String'],value: Scalars['String']}
+
+
+/** A labelled value staff enter on each item that carries the requirement. */
+export interface ItemRequirementVariableGenqlSelection{
+    /** Stable id. It does not change when the variable is renamed. */
+    id?: boolean | number
+    label?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A variable on an item requirement. Omit id to add a new variable. When updating,
+ * pass a variable's id to keep or rename it.
+ */
+export interface ItemRequirementVariableInput {id?: (Scalars['String'] | null),
+/** Up to 100 characters, unique on the requirement ignoring case. */
+label: Scalars['String']}
+
 export interface ItemSchemaGenqlSelection{
     schema?: boolean | number
     metadataSchema?: boolean | number
@@ -14984,6 +18446,26 @@ weightUnit?: (WeightUnit | null),
 /** Quantity */
 quantity?: (Scalars['Int'] | null)}
 
+
+/** The tax code for one item's hammer price. */
+export interface ItemTaxCodeInput {
+/** The item. It must be in the account. */
+itemId: Scalars['ID'],
+/**
+ * A code whose series is in force today or later, of any application the
+ * account's regime allows, IMPORT included.
+ */
+hammerTaxCodeId: Scalars['ID']}
+
+
+/** The codes set for items. */
+export interface ItemTaxCodesSetGenqlSelection{
+    /** The items, in the order given. */
+    items?: ItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface ItemTypeGenqlSelection{
     id?: boolean | number
     accountId?: boolean | number
@@ -15033,6 +18515,32 @@ export interface ItemTypeEdgeGenqlSelection{
 
 
 /**
+ * The tax codes for one item type. Replaces what was set, and at least one code
+ * is required.
+ */
+export interface ItemTypeTaxCodesInput {
+/** The item type to set the codes for. */
+itemTypeId: Scalars['ID'],
+/** The code for the hammer price. Omit or null to use the account's default. */
+hammerTaxCodeId?: (Scalars['ID'] | null),
+/**
+ * The code for premiums and charges. IMPORT and MARGIN codes are refused:
+ * import VAT applies to the hammer only and a margin code only marks the lot
+ * as under the scheme. Omit or null to use the account's default.
+ */
+chargeTaxCodeId?: (Scalars['ID'] | null)}
+
+
+/** The codes set for item types. */
+export interface ItemTypeTaxCodesSetGenqlSelection{
+    /** The item types and their codes, in the order given. */
+    itemTypes?: ItemTypeTaxDefaultGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
  * The tax codes for lots of one item type. A null code falls through to the
  * account's default.
  */
@@ -15076,12 +18584,65 @@ export interface ItemsEdgeGenqlSelection{
 
 export interface ItemsFilter {onlyMyItems: Scalars['Boolean'],title?: (Scalars['String'] | null)}
 
+
+/**
+ * One rung of a ladder. A band covers amounts greater than lowerLimit and up to
+ * and including upperLteLimit.
+ */
+export interface LadderBandGenqlSelection{
+    /** The band's id. Stable for as long as the ladder keeps this band. */
+    id?: boolean | number
+    /**
+     * Exclusive lower bound, in minor currency units: the band applies only to
+     * amounts greater than this.
+     */
+    lowerLimit?: boolean | number
+    /**
+     * Inclusive upper bound, in minor currency units. Null on the open-ended top
+     * band, which has no upper bound.
+     */
+    upperLteLimit?: boolean | number
+    /** Whether `value` is a rate or a fixed sum. */
+    type?: boolean | number
+    /** Basis points for PERCENTAGE, minor currency units for AMOUNT. */
+    value?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * One band of a ladder. A band covers amounts greater than lowerLimit and up to
+ * and including upperLteLimit.
+ */
+export interface LadderBandInput {
+/**
+ * Exclusive lower bound, in minor currency units: the band applies only to
+ * amounts greater than this.
+ */
+lowerLimit: Scalars['Int'],
+/**
+ * Inclusive upper bound, in minor currency units. Omit on the open-ended top
+ * band, which has no upper bound.
+ */
+upperLteLimit?: (Scalars['Int'] | null),
+/** Whether `value` is a rate or a fixed sum. */
+type: LadderBandType,
+/** Basis points for PERCENTAGE, minor currency units for AMOUNT. */
+value: Scalars['Int']}
+
 export interface LinkGenqlSelection{
     type?: boolean | number
     url?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** Input for linking a third-party bidding platform to an account. */
+export interface LinkAggregatorToAccountInput {
+/** The id of a SupportedAggregator. */
+aggregatorId: Scalars['ID']}
 
 export interface LinkImageByExternalIdInput {
 /** Client-assigned external id of an existing image. */
@@ -15098,7 +18659,12 @@ itemId?: (Scalars['String'] | null),
 /** Optional display order within the new connection. */
 order?: (Scalars['Int'] | null),
 /** Which list of the item or lot the image belongs to. CONDITION is only valid with the ITEM and SALE_ITEM image types. */
-kind?: (ImageKind | null)}
+kind?: (ImageKind | null),
+/**
+ * Item and lot images only. True links the image as private, false as public.
+ * Omit to keep a re-linked image's current flag; new links default to public.
+ */
+private?: (Scalars['Boolean'] | null)}
 
 export interface LinkImageByIdInput {
 /** Basta image id (UUID) of an existing image to link. */
@@ -15118,7 +18684,12 @@ itemId?: (Scalars['String'] | null),
 /** Optional display order within the new connection. */
 order?: (Scalars['Int'] | null),
 /** Which list of the item or lot the image belongs to. CONDITION is only valid with the ITEM and SALE_ITEM image types. */
-kind?: (ImageKind | null)}
+kind?: (ImageKind | null),
+/**
+ * Item and lot images only. True links the image as private, false as public.
+ * Omit to keep a re-linked image's current flag; new links default to public.
+ */
+private?: (Scalars['Boolean'] | null)}
 
 export interface LinkInput {type: LinkType,url: Scalars['String']}
 
@@ -15328,13 +18899,103 @@ export interface MutationGenqlSelection{
     updateAccount?: (AccountGenqlSelection & { __args: {accountId: Scalars['String'], input: UpdateAccountInput} })
     /** Enable or disable countries for the account. Returns the refreshed country list. */
     setAccountCountriesEnabled?: (CountryInfoGenqlSelection & { __args: {accountId: Scalars['ID'], codes: Country[], enabled: Scalars['Boolean']} })
+    /**
+     * Link a third-party bidding platform to the account and return the linked
+     * aggregator. The platform's identifier is set from its name, in uppercase with
+     * underscores for spaces (for example, "Live Auctioneers" becomes
+     * LIVE_AUCTIONEERS), and cannot be changed through the API; to change it, contact
+     * Basta. Fails with a conflict when another linked platform already has the same
+     * identifier or the platform is already linked, and with not found for an unknown
+     * platform.
+     */
+    linkAggregatorToAccount?: (AggregatorGenqlSelection & { __args: {accountId: Scalars['ID'], input: LinkAggregatorToAccountInput} })
     /** Set a country's AML risk class for the account. Returns the refreshed country list. */
     setAccountCountryAmlRiskClass?: (CountryInfoGenqlSelection & { __args: {accountId: Scalars['ID'], code: Country, amlRiskClass: AmlRiskClass} })
     /**
      * Set the per-account auction symbol glyphs for ARR / VAT / CITES.
-     * Replaces all glyphs at once; an empty glyph clears that symbol.
+     * Only the listed symbols change; an empty glyph clears that symbol.
+     * The list must not be empty. Setting the VAT symbol sets the glyph of both
+     * the standard and the import VAT requirement. Setting the ARR symbol sets the
+     * glyph of the ARR requirement, creating it when missing.
+     * A symbol that needs a new requirement ("ARR", "CITES", "Standard VAT" or
+     * "Import VAT") fails with 409 when another requirement already uses that name.
      */
     setAuctionSymbols?: (AccountGenqlSelection & { __args: {accountId: Scalars['String'], input: AuctionSymbolInput[]} })
+    /**
+     * Create an item requirement for an account. At most one active requirement
+     * per purpose is allowed.
+     */
+    createItemRequirement?: (ItemRequirementGenqlSelection & { __args: {accountId: Scalars['String'], input: CreateItemRequirementInput} })
+    /**
+     * Replace every editable field of an item requirement. Send the modified value
+     * from your last read as expectedModified; if the requirement changed since,
+     * the update is refused and you should reload and try again.
+     */
+    updateItemRequirement?: (ItemRequirementGenqlSelection & { __args: {accountId: Scalars['String'], input: UpdateItemRequirementInput} })
+    /**
+     * Archive an item requirement. Archived requirements are hidden from active
+     * lists and free their name and purpose for a new requirement.
+     */
+    archiveItemRequirement?: (ItemRequirementGenqlSelection & { __args: {accountId: Scalars['String'], id: Scalars['String']} })
+    /**
+     * Restore an archived item requirement. Fails when an active requirement already
+     * has the same name or purpose.
+     */
+    restoreItemRequirement?: (ItemRequirementGenqlSelection & { __args: {accountId: Scalars['String'], id: Scalars['String']} })
+    /** Create a shipping profile. Fails when an active profile already has the name. */
+    createShippingProfile?: (ShippingProfileGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateShippingProfileInput} })
+    /**
+     * Replace every editable field of a shipping profile. Fails when another active profile
+     * already has the name, or when the profile changed since expectedModified; reload and
+     * try again.
+     */
+    updateShippingProfile?: (ShippingProfileGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateShippingProfileInput} })
+    /**
+     * Archive a shipping profile. It is hidden from active lists and frees its name, keeps
+     * its rates and stays on the items it is already set on.
+     */
+    archiveShippingProfile?: (ShippingProfileGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID']} })
+    /** Restore an archived shipping profile. Fails when an active profile already has the name. */
+    restoreShippingProfile?: (ShippingProfileGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID']} })
+    /**
+     * Create a shipping zone. Fails when a zone already has the name or when a country is
+     * already in another zone; the error names the country and that zone.
+     */
+    createShippingZone?: (ShippingZoneGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateShippingZoneInput} })
+    /**
+     * Replace the name and the countries of a shipping zone. Fails when another zone already
+     * has the name, when a country is already in another zone (the error names the
+     * country and that zone), or when the zone changed since expectedModified; reload and
+     * try again. Nothing changes when it fails.
+     */
+    updateShippingZone?: (ShippingZoneGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateShippingZoneInput} })
+    /**
+     * Delete a shipping zone with its rates. Its countries become free for other zones.
+     * Returns the id of the deleted zone.
+     */
+    deleteShippingZone?: { __args: {accountId: Scalars['ID'], id: Scalars['ID']} }
+    /**
+     * Set the rate for a shipping profile in a zone, replacing any rate already set.
+     * Returns the zone with all its rates.
+     */
+    setShippingRate?: (ShippingZoneGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetShippingRateInput} })
+    /**
+     * Remove the rate for a shipping profile from a zone. Items of the profile can then no
+     * longer be shipped to the zone. Fails when the zone has no rate for the profile.
+     * Returns the zone with its remaining rates.
+     */
+    removeShippingRate?: (ShippingZoneGenqlSelection & { __args: {accountId: Scalars['ID'], zoneId: Scalars['ID'], profileId: Scalars['ID']} })
+    /**
+     * Replace the item requirements ticked on an item. Requirements left out are
+     * unticked. Each requirement must belong to the account, at most 20 per item. An
+     * archived requirement can stay on an item that already has it but cannot be added.
+     * ARR and VAT requirements are set by Basta and cannot be ticked. Each variable
+     * needs a value when a requirement is added; a requirement the item already shows
+     * may keep empty values, except the CITES licence number. Setting a CITES
+     * requirement also sets the item's CITES licence number; leaving out a CITES
+     * requirement the item showed clears it.
+     */
+    setItemRequirements?: (ItemGenqlSelection & { __args: {accountId: Scalars['String'], itemId: Scalars['String'], input: ItemRequirementAssignmentInput[]} })
     /**
      * Replace the account's document branding. The logo must be a PNG or JPEG
      * asset of this account whose upload is complete.
@@ -15485,6 +19146,13 @@ export interface MutationGenqlSelection{
      */
     setItemStatus?: (ItemGenqlSelection & { __args: {accountId: Scalars['String'], input: SetItemStatusInput} })
     /**
+     * Set one lifecycle status on 1 to 1000 distinct items, for example moving unsold items to
+     * RETURN_TO_VENDOR or AVAILABLE. Accepts any valid status; transition rules are not enforced. Repeated
+     * ids count once. Item ids that are not found or are deleted are returned in skippedItemIds instead of
+     * failing the call.
+     */
+    setItemStatuses?: (SetItemStatusesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], status: ItemLifecycleStatus} })
+    /**
      * Set an item's cataloguing workflow status. The cataloguing workflow must be
      * enabled for the account, otherwise the mutation fails.
      */
@@ -15499,6 +19167,36 @@ export interface MutationGenqlSelection{
      * enabled for the account. Item ids that are not found or are deleted are returned in skippedItemIds instead of failing the call.
      */
     setPhotographyWorkflowStatuses?: (SetPhotographyWorkflowStatusesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], status: PhotographyWorkflowStatus} })
+    /**
+     * Set one cataloguing workflow status on 1 to 1000 item ids; repeated ids are applied once. The
+     * cataloguing workflow must be enabled for the account. Item ids that are not found or are deleted are
+     * returned in skippedItemIds instead of failing the call; items already at the status are unchanged.
+     */
+    setCataloguingWorkflowStatuses?: (SetCataloguingWorkflowStatusesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], status: CataloguingWorkflowStatus} })
+    /**
+     * Set one staff lead on 1 to 1000 item ids; repeated ids are applied once. The staff lead must be a
+     * member of the account's dashboard, otherwise the whole call fails. Item ids that are not found or
+     * are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    setItemStaffLeads?: (SetItemStaffLeadsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], staffLeadUserId: Scalars['ID']} })
+    /**
+     * Remove the staff lead from 1 to 1000 item ids; repeated ids are applied once. Item ids that are not
+     * found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    clearItemStaffLeads?: (ClearItemStaffLeadsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][]} })
+    /**
+     * Change the item type of 1 to 1000 item ids; repeated ids are applied once. Every attribute value is
+     * kept; values the new type has no field for are hidden and come back if the type is changed back.
+     * Each title, sub-title and description with text is kept as a typed-in override, so reverting the
+     * override shows the new type's template; an empty one takes the new type's template unless it was
+     * deliberately kept empty.
+     * Items whose values don't fit the new type, or whose appraisal copy couldn't be saved first, are
+     * listed in failures and keep their type, while the rest change. Item ids that are not found, are
+     * deleted or have no content yet are returned in skippedItemIds. The call can take up to a few
+     * minutes for many items. An error does not mean nothing changed: the call is safe to repeat, and
+     * items already on the type are left as they are.
+     */
+    changeItemTypes?: (ChangeItemTypesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], itemTypeId: Scalars['ID']} })
     /** Add specifications to an existing item. */
     addSpecifications?: (ItemSpecificationsGenqlSelection & { __args: {accountId: Scalars['String'], input: AddSpecificationsInput} })
     /** Create a consignment. */
@@ -15535,6 +19233,30 @@ export interface MutationGenqlSelection{
     setItemSiteLocation?: (ItemGenqlSelection & { __args: {accountId: Scalars['String'], input: SetItemSiteLocationInput} })
     /** Clear an item's site and location. No-op if the item has none set. */
     clearItemSiteLocation?: (ItemGenqlSelection & { __args: {accountId: Scalars['String'], itemId: Scalars['String']} })
+    /**
+     * Place 1 to 1000 item ids at one site, and at a location in it when locationId is given; repeated
+     * ids are applied once. The location must belong to the site; a site or location that is not in the
+     * account or is archived fails the whole call. Item ids that are not found or are deleted are
+     * returned in skippedItemIds instead of failing the call.
+     */
+    setItemSiteLocations?: (SetItemSiteLocationsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], siteId: Scalars['ID'], locationId?: (Scalars['ID'] | null)} })
+    /**
+     * Clear the site and location of 1 to 1000 item ids; repeated ids are applied once. Item ids that are
+     * not found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    clearItemSiteLocations?: (ClearItemSiteLocationsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][]} })
+    /**
+     * Set one shipping profile on 1 to 1000 item ids; repeated ids are applied once. A profile
+     * that is not in the account or is archived fails the whole call. Item ids that are not
+     * found or are deleted are returned in skippedItemIds instead of failing the call.
+     */
+    setItemShippingProfiles?: (SetItemShippingProfilesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][], shippingProfileId: Scalars['ID']} })
+    /**
+     * Remove the shipping profile from 1 to 1000 item ids; repeated ids are applied once. Item
+     * ids that are not found or are deleted are returned in skippedItemIds instead of failing
+     * the call.
+     */
+    clearItemShippingProfiles?: (ClearItemShippingProfilesPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], itemIds: Scalars['ID'][]} })
     /** Add one or more consignors to a consignment. Existing consignors are ignored. */
     addConsignors?: (ConsignmentGenqlSelection & { __args: {accountId: Scalars['String'], input: AddConsignorsInput} })
     /** Remove one or more consignors from a consignment. Removing all is allowed. */
@@ -15675,6 +19397,38 @@ export interface MutationGenqlSelection{
      * assignee. Fails when userId is not a member of the account.
      */
     setConditionReportRequestAssignee?: (ConditionReportRequestGenqlSelection & { __args: {accountId: Scalars['String'], id: Scalars['ID'], userId?: (Scalars['String'] | null)} })
+    /**
+     * Log a condition report request staff took by phone, email or a third-party platform. When the
+     * requester (by email) already has an open request on the lot, the ask is added to it as a new message.
+     * Fails with a 404 error when the client or the lot is not in the account, and a 400 error when the
+     * contact details are blank, the client has no email, the lot is in a Dutch sale, the sale or lot has
+     * closed or is being processed, or the request already holds its maximum of 20 messages.
+     */
+    createConditionReportRequest?: (CreateConditionReportRequestPayloadGenqlSelection & { __args: {accountId: Scalars['String'], input: CreateConditionReportRequestInput} })
+    /**
+     * Set the status of the condition report requests staff are responding to, 1 to 100 ids. All or
+     * nothing: an unknown id fails with a 404 error, and reopening a request whose requester already has
+     * another open request on the lot fails with a 400 error; nothing is changed in either case.
+     * Requests already in the status are returned unchanged. Returns the requests in the order of ids,
+     * a repeated id once.
+     */
+    setConditionReportRequestsStatus?: (ConditionReportRequestGenqlSelection & { __args: {accountId: Scalars['String'], ids: Scalars['ID'][], status: ConditionReportRequestStatus} })
+    /**
+     * Reply to open condition report requests on one lot, 1 to 100 ids. The requests are marked REPLIED with
+     * the staff member as the replier, then each requester is emailed the lot's number, title and subtitle
+     * with a link to the lot on the house's website. The emails are queued and sent in the background.
+     * Generate replyId once per reply, and retry with the same replyId and the same ids: a retry never
+     * emails a requester twice, queues the emails again when the first attempt could not (it still needs the
+     * lot's content), and returns the requests as they are now. A replyId already used for other requests,
+     * a subset or a superset included, fails with a 409 error and sends nothing.
+     * Fails with a 404 error when a request, the sale or the lot is not in the account, and a 400 error when
+     * the requests are on more than one lot, a request has already been replied to (also when another staff
+     * member replies first), the lot is in a Dutch sale, the sale or lot has closed or is being processed, or
+     * the house has not set up the condition report reply email. Nothing is sent or changed in those cases.
+     * When the reply is recorded but its emails may not have been queued, the error says so; retry with the
+     * same replyId. Returns the requests in the order of ids, a repeated id once.
+     */
+    replyToConditionReportRequests?: (ConditionReportRequestGenqlSelection & { __args: {accountId: Scalars['String'], replyId: Scalars['ID'], ids: Scalars['ID'][]} })
     /** Replace the appointment booking settings. */
     setAppointmentSettings?: (AppointmentSettingsGenqlSelection & { __args: {accountId: Scalars['String'], input: SetAppointmentSettingsInput} })
     /**
@@ -15741,6 +19495,31 @@ export interface MutationGenqlSelection{
      * result and does not stop the others.
      */
     sendPresaleAdvices?: (SendPresaleAdvicesResultGenqlSelection & { __args: {accountId: Scalars['String'], input: SendPresaleAdvicesInput} })
+    /**
+     * Render a consignor's post-sale advice for a sale as a DRAFT without recording a revision.
+     * Without consignmentId it is the advice covering the consignor's consignments that are not
+     * reported separately; with it, the advice covering that consignment. Each item shows its hammer
+     * price, its private treaty price, or Unsold. The sale must be closed; an ended live sale is not
+     * closed until it is closed explicitly. Fails when the sale does not exist, has not closed or has
+     * no date, the account has no currency set up, or no advice matches.
+     */
+    previewPostsaleAdvice?: (DocumentDownloadGenqlSelection & { __args: {accountId: Scalars['String'], saleId: Scalars['String'], consignorUserId: Scalars['String'], consignmentId?: (Scalars['String'] | null)} })
+    /**
+     * Generate post-sale advices for a sale, giving each item's hammer price, its private treaty
+     * price, or Unsold. Each advice gets a new GENERATED revision that supersedes the previous one,
+     * except an advice whose items, results and document are unchanged since its GENERATED revision:
+     * that revision is returned as is and no new one is made. Nothing is emailed. The sale must be
+     * closed; an ended live sale is not closed until it is closed explicitly.
+     * Fails when the sale does not exist, has not closed or has no date, or the account has no
+     * currency set up. Without branding the advices are unbranded.
+     */
+    generatePostsaleAdvices?: (GeneratePostsaleAdvicesResultGenqlSelection & { __args: {accountId: Scalars['String'], input: GeneratePostsaleAdvicesInput} })
+    /**
+     * Email post-sale advices to their main consignors with the document attached, and mark
+     * each SENT once its email went out. An advice that cannot be sent is reported in its
+     * result and does not stop the others.
+     */
+    sendPostsaleAdvices?: (SendPostsaleAdvicesResultGenqlSelection & { __args: {accountId: Scalars['String'], input: SendPostsaleAdvicesInput} })
     /** Enable/disable offers on an item and set or clear its auto-accept threshold. */
     setItemOfferConfig?: (ItemOfferConfigGenqlSelection & { __args: {accountId: Scalars['String'], input: SetItemOfferConfigInput} })
     /**
@@ -15800,6 +19579,13 @@ export interface MutationGenqlSelection{
     updateDutchSaleItem?: (DutchSaleItemGenqlSelection & { __args: {accountId: Scalars['String'], input: UpdateDutchSaleItemInput} })
     /** Add a currently existing item to a sale. */
     addItemToSale?: (SaleItemGenqlSelection & { __args: {accountId: Scalars['String'], input: AddItemToSaleInput} })
+    /**
+     * Add up to 100 existing items to one sale, in the order given.
+     * Items that can't be added are returned in failures with a reason, and the rest are still added.
+     * The whole call fails, adding nothing, for an empty list, more than 100 items, a repeated itemId,
+     * a negative startingBid or estimate, or a sale that doesn't exist in this account.
+     */
+    addItemsToSale?: (AddItemsToSalePayloadGenqlSelection & { __args: {accountId: Scalars['String'], input: AddItemsToSaleInput} })
     /** Update item associated with a sale. */
     updateItemForSale?: (SaleItemGenqlSelection & { __args: {accountId: Scalars['String'], input: UpdateSaleItemInput} })
     /**
@@ -15816,11 +19602,20 @@ export interface MutationGenqlSelection{
     syncSchemaDataToSaleItem?: (ContentDiffGenqlSelection & { __args: {accountId: Scalars['String'], input: SyncSchemaDataToSaleItemInput} })
     /**
      * @deprecated use syncContent with direction PROMOTE_TO_ITEM
-     * Copy public schemaData from one of an item's sale items back onto the inventory item. Returns the recomputed diff.
+     * Copy schemaData, private fields included, from one of an item's sale items back onto the inventory item. Returns the recomputed diff.
      */
     syncSchemaDataFromSaleItem?: (ContentDiffGenqlSelection & { __args: {accountId: Scalars['String'], input: SyncSchemaDataFromSaleItemInput} })
     /** Copy schemaData (and schemaId) from an inventory item to one of its product variants. Returns the recomputed diff. */
     syncSchemaDataToProductVariant?: (ContentDiffGenqlSelection & { __args: {accountId: Scalars['String'], input: SyncSchemaDataToProductVariantInput} })
+    /**
+     * Highlight or un-highlight 1 to 1000 lots of a sale. Highlighting adds lots after the sale's
+     * current highlights in catalogue order; lots already highlighted keep their place. A sale can
+     * have at most 100 highlighted lots: a highlight that would go past that fails and changes
+     * nothing. Removing a highlight leaves the other highlights in their order. Ids not found as
+     * lots of the sale are returned in skippedItemIds; the call fails as a whole for a sale outside
+     * the account or a malformed id.
+     */
+    setSaleItemsHighlight?: (SetSaleItemsHighlightPayloadGenqlSelection & { __args: {accountId: Scalars['String'], input: SetSaleItemsHighlightInput} })
     /**
      * Reorder highlighted items for a sale. Atomically updates positions for all
      * highlighted items based on the order of item IDs in the input.
@@ -15838,6 +19633,11 @@ export interface MutationGenqlSelection{
      * can no longer see or bid on it, and it counts toward no results or totals.
      */
     setSaleItemStatus?: (SaleItemGenqlSelection & { __args: {accountId: Scalars['String'], input: SetSaleItemStatusInput} })
+    /**
+     * Sets, replaces or clears the amendment to an item in a sale. Blank text clears it.
+     * Returns the sale item with its current amendment.
+     */
+    setSaleItemAmendment?: (SaleItemGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetSaleItemAmendmentInput} })
     /** Remove an item from the sale. This will not delete the item completely. */
     removeItemFromSale?: (SaleGenqlSelection & { __args: {accountId: Scalars['String'], input: RemoveSaleItemInput} })
     /** Create an API key, that can access all functions in the API on behalf of the account. */
@@ -15856,15 +19656,16 @@ export interface MutationGenqlSelection{
      * Revoke the API key by id.
      */
     revokeApiToken?: { __args: {accountId: Scalars['String'], input: RevokeApiTokenInput} }
-    /** Bid on behalf of a user */
+    /** Bid on behalf of a user. Not available to API keys on basta.app accounts. */
     bidOnBehalf?: (BidGenqlSelection & { __args: {accountId: Scalars['String'], input: BidOnBehalfInput} })
     /**
      * @deprecated Use bidOnBehalf with type as MAX
-     * Max bid on behalf of a user
+     * Max bid on behalf of a user. Not available to API keys on basta.app accounts.
      */
     maxBidOnBehalf?: (BidGenqlSelection & { __args: {accountId: Scalars['String'], input: MaxBidOnBehalfInput} })
     /** Cancel the latest bid on item (including reactive bids that were placed as a side-effect) */
     cancelLatestBidOnItem?: (CanceledLatestBidOnItemGenqlSelection & { __args: {accountId: Scalars['String'], input: CancelLatestBidOnItemInput} })
+    /** Set the user a bid belongs to. Not available to API keys on basta.app accounts. */
     setUserIdOnBid?: (BidGenqlSelection & { __args: {accountId: Scalars['String'], input: SetUserIdOnBidInput} })
     /** Create and sign a token that can be used to bid on behalf of a user (unique user id needs to be provided) */
     createBidderToken?: (BidderTokenGenqlSelection & { __args: {accountId: Scalars['String'], input: BidderTokenInput} })
@@ -16003,6 +19804,18 @@ export interface MutationGenqlSelection{
     addTagToUser?: (TagGenqlSelection & { __args: {accountId: Scalars['String'], input: AddTagToUserInput} })
     /** Remove tag from a user */
     removeTagFromUser?: { __args: {accountId: Scalars['String'], input: RemoveTagFromUserInput} }
+    /** Set the trust level of 1 to 1000 clients. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersTrustLevel?: (SetUsersTrustLevelPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][], trustLevel: TrustLevel} })
+    /** Mark or unmark 1 to 1000 clients as VIP. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersVip?: (SetUsersVipPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][], vip: Scalars['Boolean']} })
+    /** Set the client lead of 1 to 1000 clients; the lead must be staff on the account. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    setUsersClientLead?: (SetUsersClientLeadPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][], clientLeadId: Scalars['ID']} })
+    /** Remove the client lead from 1 to 1000 clients. Can take a few minutes; safe to repeat. An invalid id fails the whole call. */
+    clearUsersClientLead?: (ClearUsersClientLeadPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][]} })
+    /** Add a tag to 1 to 1000 clients, creating the tag if needed. Safe to repeat. An invalid id fails the whole call. */
+    addTagToUsers?: (AddTagToUsersPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][], name: Scalars['String']} })
+    /** Remove a tag from 1 to 1000 clients and from any client sharing their identity. Safe to repeat. An invalid id fails the whole call. */
+    removeTagFromUsers?: (RemoveTagFromUsersPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], userIds: Scalars['ID'][], name: Scalars['String']} })
     /** Block a user from participating in sales */
     blockUser?: (UserGenqlSelection & { __args: {accountId: Scalars['String'], input: BlockUserInput} })
     /** Unblock a user, allowing them to participate in sales again */
@@ -16026,6 +19839,11 @@ export interface MutationGenqlSelection{
      * Idempotent: re-linking an existing connection is a no-op.
      */
     linkImageById?: (ImageWithAssociationsGenqlSelection & { __args: {accountId: Scalars['String'], input: LinkImageByIdInput} })
+    /**
+     * Mark one item or lot image private or public. Returns NOT_FOUND when the image is not linked
+     * to the item or lot in that list.
+     */
+    setImagePrivate?: (ImageGenqlSelection & { __args: {accountId: Scalars['String'], input: SetImagePrivateInput} })
     /**
      * Link an existing image (by client-assigned externalId) to one or more resources without re-uploading.
      * Same error semantics as linkImageById.
@@ -16100,12 +19918,16 @@ export interface MutationGenqlSelection{
     createOrder?: (PaymentOrderGenqlSelection & { __args: {accountId: Scalars['String'], input: CreateOrderInput} })
     /**
      * Create an order line for a payment order. Refused unless the order is
-     * DRAFT or OPEN.
+     * DRAFT or OPEN. Omit `itemId` to add a charge line, a named line for
+     * charges to the order as a whole: it has an amount of 0 and 1 to 20 `fees`,
+     * each picked from an enabled buyer's premium in the order's currency with
+     * `buyerPremiumId` and an amount above 0.
      */
     createOrderLine?: (OrderLineGenqlSelection & { __args: {accountId: Scalars['String'], input: CreateOrderLineInput} })
     /**
      * Update an order line for a payment order. Refused unless the order is
-     * DRAFT or OPEN.
+     * DRAFT or OPEN. On a charge line (a line with no item) the fees must each
+     * carry a `buyerPremiumId` and replace the current list; the amount stays 0.
      */
     updateOrderLine?: (OrderLineGenqlSelection & { __args: {accountId: Scalars['String'], input: UpdateOrderLineInput} })
     /**
@@ -16148,6 +19970,22 @@ export interface MutationGenqlSelection{
      * cancelled order, and on an order with no issued invoice.
      */
     reopenOrder?: (PaymentOrderGenqlSelection & { __args: {accountId: Scalars['ID'], orderId: Scalars['ID']} })
+    /**
+     * Calculate the tax of one order again from its lines and the account's
+     * current tax settings and codes. Set `tax` to true; with nothing set the
+     * mutation is refused. Refused on an order whose invoice is issued: reopen it
+     * first. A problem that stops the tax from being resolved is returned in
+     * `taxProblem`, not as an error. Setting `fees` is refused: fee
+     * recalculation is not available yet.
+     */
+    recalculateOrder?: (PaymentOrderGenqlSelection & { __args: {accountId: Scalars['ID'], orderId: Scalars['ID'], input: RecalculateOrderInput} })
+    /**
+     * Calculate the tax of the account's open orders again, optionally only those
+     * of one sale. Orders with an issued invoice are skipped. One call handles a
+     * bounded number of orders; while `next` is not null, call again with
+     * `after` set to it.
+     */
+    recalculateOrders?: (RecalculateOrdersResultGenqlSelection & { __args: {accountId: Scalars['ID'], input: RecalculateOrdersInput} })
     /**
      * Record an invoice made in another system on the order: its id, link and
      * due date there.
@@ -16238,27 +20076,49 @@ export interface MutationGenqlSelection{
      * A Customer Session allows you to grant Stripe's frontend SDKs (like Stripe.js) client-side access control over a Customer.
      */
     createUserPaymentProviderSession?: (UserPaymentProviderSessionGenqlSelection & { __args: {accountId: Scalars['String'], input: UserPaymentProviderSessionInput} })
+    /**
+     * Make one of a user's saved cards their default. Only signed-in dashboard users may
+     * call this; API keys are refused. Errors with NOT_FOUND or INVALID_ARGUMENT when the
+     * card is not one of the user's cards.
+     */
+    setUserDefaultPaymentMethod?: (PaymentMethodGenqlSelection & { __args: {accountId: Scalars['String'], input: SetUserDefaultPaymentMethodInput} })
+    /**
+     * Remove one of a user's saved cards. A removed card cannot be restored; the user has to
+     * add it again. Removing a card that is already removed succeeds while the card is still
+     * known for the user; a card that is no longer known at all is answered with NOT_FOUND.
+     * Only signed-in dashboard users may call this; API keys are refused. Errors with
+     * NOT_FOUND when the card is not one of the user's cards.
+     */
+    removeUserPaymentMethod?: (RemoveUserPaymentMethodPayloadGenqlSelection & { __args: {accountId: Scalars['String'], input: RemoveUserPaymentMethodInput} })
     /** Returns session credentials for the payment provider for an account, e.g. Stripe Account Session. */
     createPaymentProviderSession?: (PaymentProviderSessionGenqlSelection & { __args: {accountId: Scalars['String']} })
     /**
      * Add a role to a dashboard user in the account.
      * If the user already has this role, the operation is idempotent.
+     * Adding the OWNER role requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused for OWNER, which is only accepted over HTTP POST.
      */
     addDashboardUserRole?: (DashboardUserRoleAssignmentGenqlSelection & { __args: {accountId: Scalars['String'], input: AddDashboardUserRoleInput} })
     /**
      * Remove a role from a dashboard user in the account.
      * Cannot remove the last OWNER from an account.
+     * Removing the OWNER role requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused for OWNER, which is only accepted over HTTP POST.
      */
     removeDashboardUserRole?: (DashboardUserRoleAssignmentGenqlSelection & { __args: {accountId: Scalars['String'], input: RemoveDashboardUserRoleInput} })
     /**
      * Associate a user to the account.
      * Assigns a default OWNER role unless a specific role is provided.
+     * Omitting the role, or passing OWNER, requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused in that case, which is only accepted over HTTP POST.
      */
     associateUserToAccount?: (DashboardMemberGenqlSelection & { __args: {accountId: Scalars['String'], input: AssociateUserToAccountInput} })
     /**
      * Disassociate a user from the account.
      * Removes all their roles and the account association.
      * Cannot disassociate the last OWNER.
+     * Disassociating a user who holds OWNER requires the caller to be an owner of the account, signed in to the dashboard.
+     * Callers without the OWNER role, including ADMIN, and API keys are refused in that case, which is only accepted over HTTP POST.
      */
     disassociateUserFromAccount?: { __args: {accountId: Scalars['String'], input: DisassociateUserFromAccountInput} }
     /** Create a new category. */
@@ -16390,6 +20250,28 @@ export interface MutationGenqlSelection{
      * applies there. A lot whose premiums are fixed cannot be changed.
      */
     deleteBuyerPremiumAtScope?: (BuyerPremiumGenqlSelection & { __args: {accountId: Scalars['ID'], input: DeleteBuyerPremiumAtScopeInput} })
+    /**
+     * Create an aggregator fee for one of the account's platforms, in one
+     * currency. It charges nothing until its bands are set with
+     * setAggregatorFeeBands.
+     */
+    createAggregatorFee?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateAggregatorFeeInput} })
+    /** Replace a fee's label, calculation, bounds, codes and VAT setting. */
+    updateAggregatorFee?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateAggregatorFeeInput} })
+    /** Enable or disable a fee. Fees are disabled rather than deleted. */
+    setAggregatorFeeStatus?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetAggregatorFeeStatusInput} })
+    /** Replace a fee's ladder. */
+    setAggregatorFeeBands?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetAggregatorFeeBandsInput} })
+    /**
+     * Set what a fee does at one level. Returns the fee with that level's
+     * scopeOverride.
+     */
+    setAggregatorFeeAtScope?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetAggregatorFeeAtScopeInput} })
+    /**
+     * Remove what a fee does at one level, so the fee's own settings apply
+     * there again.
+     */
+    deleteAggregatorFeeAtScope?: (AggregatorFeeGenqlSelection & { __args: {accountId: Scalars['ID'], input: DeleteAggregatorFeeAtScopeInput} })
     /** Add an accounting code. */
     createAccountCode?: (AccountCodeGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateAccountCodeInput} })
     /** Rename an accounting code. The code itself cannot be changed. */
@@ -16412,13 +20294,30 @@ export interface MutationGenqlSelection{
      * invoices are not issued through Basta.
      */
     upsertTaxSettings?: (UpsertTaxSettingsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpsertTaxSettingsInput} })
-    /** Set the tax codes for lots of one item type. */
+    /**
+     * Set tax codes for one scope, either item types or items: up to 500 entries,
+     * each listed once. All or nothing: if one entry is refused, none are set.
+     * Returns what was set, in the order given.
+     */
+    setTaxCodes?: (TaxCodesSetGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetTaxCodesInput} })
+    /**
+     * @deprecated Use setTaxCodes with itemTypes.
+     * Set the tax codes for lots of one item type.
+     */
     setItemTypeTaxDefault?: (ItemTypeTaxDefaultGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetItemTypeTaxDefaultInput} })
     /**
+     * @deprecated Use deleteTaxCodes with itemTypeIds.
      * Remove an item type's tax codes, so its lots use the account's defaults.
      * Returns true once removed.
      */
     deleteItemTypeTaxDefault?: { __args: {accountId: Scalars['ID'], itemTypeId: Scalars['ID']} }
+    /**
+     * Remove tax codes for one scope, either item types or items: up to 500
+     * entries, each listed once. Entries without codes are skipped. This applies
+     * to statements not yet issued; an invoice already issued keeps its tax, even
+     * when reissued, until another code is set. Returns true once removed.
+     */
+    deleteTaxCodes?: { __args: {accountId: Scalars['ID'], input: DeleteTaxCodesInput} }
     /**
      * Issue a draft statement: assign its number and fix the consignor's name and
      * address as printed. Issuing a statement that is already issued returns it
@@ -16475,17 +20374,56 @@ export interface MutationGenqlSelection{
      */
     setStatementLineDescription?: (StatementGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID'], input: SetStatementLineDescriptionInput} })
     /**
+     * Hold a draft or issued statement so it is not paid out. It can still be
+     * edited and issued. A statement held only by a consignment is held again by
+     * the user, with the reason. A statement a user has already held returns it
+     * unchanged. Rejected while the statement's sale has not closed.
+     */
+    holdStatement?: (StatementGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID'], input: HoldStatementInput} })
+    /**
+     * Release a held statement, lifting every hold on it, by users and by
+     * consignments. Releasing a statement that is not held returns it unchanged.
+     * Rejected while the statement's sale has not closed.
+     */
+    releaseStatementHold?: (StatementGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID'], input: HoldStatementInput} })
+    /**
+     * Record that the consignor was paid the amount payable on an issued statement:
+     * the total of its released items not yet paid out, plus the signed
+     * `statementChargesOutstanding`, never below 0. Rejected on a draft, while the statement is held, when no released item is
+     * left to pay, and when `expectedAmount` is not the amount payable now. Each
+     * item is paid out once, even when it is on more than one statement.
+     */
+    recordStatementPayout?: (StatementGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID'], input: RecordStatementPayoutInput} })
+    /**
+     * Void a payout recorded by mistake, with a reason. Its lines can be paid
+     * again and the statement charges it settled are outstanding again. Rejected
+     * when the payout is already voided or is not one of the statement's.
+     */
+    voidStatementPayout?: (StatementGenqlSelection & { __args: {accountId: Scalars['ID'], id: Scalars['ID'], payoutId: Scalars['ID'], input: VoidStatementPayoutInput} })
+    /**
      * Record money received against the order. The payment that covers the total
      * marks it PAID. Refused on an order with no issued invoice and when the
      * amount is more than `amountDue`.
      */
     recordOrderPayment?: (PaymentOrderGenqlSelection & { __args: {accountId: Scalars['ID'], orderId: Scalars['ID'], input: RecordOrderPaymentInput} })
     /**
+     * Delete a payment recorded by hand against the order. Deleting a payment that
+     * leaves the order no longer paid in full returns it to invoice issued. Refused
+     * for a payment taken by a payment provider, when a payment provider completed the invoice
+     * or its money would still cover the total (refund it there instead), when the
+     * order was marked paid outside the invoice, and on a withdrawn invoice.
+     */
+    deleteOrderPayment?: (PaymentOrderGenqlSelection & { __args: {accountId: Scalars['ID'], orderId: Scalars['ID'], paymentId: Scalars['ID']} })
+    /**
      * Set the account's invoice defaults. Invoices already issued keep what they
      * printed.
      */
     upsertInvoiceSettings?: (InvoiceSettingsGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpsertInvoiceSettingsInput} })
-    /** Set or clear an item's Artist's Resale Right flag. */
+    /**
+     * Set or clear an item's Artist's Resale Right flag.
+     * The call can return an error after the change is saved, when search could not be told;
+     * repeating it is safe and refreshes search.
+     */
     setItemArr?: (ItemGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetItemArrInput} })
     /**
      * Set or clear a lot's Artist's Resale Right flag. Rejected once the lot has
@@ -16519,6 +20457,103 @@ export interface MutationGenqlSelection{
      * `resource already exists` if text messages are already set up.
      */
     createTwilioNotificationIntegration?: (TwilioNotificationIntegrationGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateTwilioNotificationIntegrationInput} })
+    /**
+     * Connect an account to ATG's Global Auction Platform. A username and password
+     * are checked with the platform first; an API key is saved unverified, so
+     * `verifiedAt` stays null. Fails with `resource already exists` if the
+     * account is already connected to ATG, and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if ATG is not enabled for the account, or reason
+     * `AGGREGATOR_CREDENTIALS_INVALID` if the platform rejects the credentials.
+     */
+    createAtgAggregatorIntegration?: (AtgAggregatorIntegrationGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateAtgAggregatorIntegrationInput} })
+    /**
+     * Change an account's ATG settings. Only the fields given on the input are
+     * changed, so at least one field must be given. Fails with `not found` if the
+     * account is not connected to ATG, and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if ATG is not enabled for the account. Use
+     * `rotateAtgAggregatorIntegrationCredentials` to replace the credentials.
+     */
+    updateAtgAggregatorIntegration?: (AtgAggregatorIntegrationGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateAtgAggregatorIntegrationInput} })
+    /**
+     * Replace the credentials an account's ATG integration signs in with. The new
+     * credentials are checked with the platform first when they are a username and
+     * password; an API key is saved unverified and clears `verifiedAt`. Nothing else
+     * about the integration changes. Fails with `not found` if the account is not connected to
+     * ATG, and with `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if ATG
+     * is not enabled for the account, or `AGGREGATOR_CREDENTIALS_INVALID` if the
+     * platform rejects the credentials.
+     */
+    rotateAtgAggregatorIntegrationCredentials?: (AtgAggregatorIntegrationGenqlSelection & { __args: {accountId: Scalars['ID'], input: RotateAtgAggregatorIntegrationCredentialsInput} })
+    /**
+     * Start or stop syncing a sale to an aggregator platform. Once started, the sale
+     * is sent when it is published and has no blocking issues; if it already is, it
+     * is sent shortly after. The returned state is `QUEUED` until the sync has run.
+     * Turning syncing on fails with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for the account, or
+     * `AGGREGATOR_NOT_CONFIGURED` if the account is not connected to it. Turning it
+     * off works even when the platform is no longer enabled. An internal server
+     * error with reason `AGGREGATOR_SYNC_NOT_QUEUED` means the choice was saved but
+     * the sync could not be queued; send it again.
+     */
+    setSaleAggregatorSync?: (AggregatorSaleSyncGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetSaleAggregatorSyncInput} })
+    /**
+     * Send a sale to an aggregator platform again now. Items that are not on the
+     * platform yet, or failed, are sent; the sale and items already on the platform
+     * are updated when they changed since they were last sent. A resync does not
+     * change the sale's currency on the platform, and does not remove or reorder
+     * images already sent. Fails with `precondition failed` and
+     * reason `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for the account,
+     * or `AGGREGATOR_SYNC_DISABLED` if syncing is not turned on for the sale. An
+     * internal server error with reason `AGGREGATOR_SYNC_NOT_QUEUED` means the sync
+     * could not be queued; send it again.
+     */
+    resyncSaleAggregator?: (AggregatorSaleSyncGenqlSelection & { __args: {accountId: Scalars['ID'], input: ResyncSaleAggregatorInput} })
+    /**
+     * Link a winner of a sale's aggregator results to a client of the account, or
+     * remove the link when `clientUserId` is null. A link replaces the email match,
+     * so the winner reads `MATCHED` with reason `LINKED_BY_HOUSE`, and it is kept
+     * when the results are read again. Blocked clients can be linked. Returns the
+     * winner as the results now show it. Fails with `not found` if the sale has no
+     * results, the winner is not in them, or the client is not in the account, with
+     * `invalid argument` if `clientUserId` is not a client id, and with
+     * `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if the platform is
+     * not enabled for the account. Unlinking a winner that is no longer in the
+     * results still removes its link before failing with `not found`.
+     */
+    setAggregatorWinnerClient?: (AggregatorSaleWinnerGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetAggregatorWinnerClientInput} })
+    /**
+     * Create a client of the account from a winner of a sale's aggregator results,
+     * with the winner's email and name, and link the winner to it. The email is
+     * unverified and the client is not emailed. If exactly one client already has
+     * the email, the winner is linked to that client and nothing is created. A
+     * winner that already has a client is returned unchanged. Returns the winner as
+     * the results now show it. Fails with `not found` if the sale has no results or
+     * the winner is not in them, and with `precondition failed` and reason
+     * `AGGREGATOR_WINNER_NO_EMAIL` if the winner has no email,
+     * `AGGREGATOR_WINNER_EMAIL_IN_USE` if several clients have the email or another
+     * login holds it (if another request has just created a client with the email,
+     * sending again links the winner to it), `AGGREGATOR_CLIENT_CREATE_UNSUPPORTED`
+     * if the account cannot create clients this way, or `AGGREGATOR_NOT_ENABLED` if
+     * the platform is not enabled for the account.
+     */
+    createClientFromAggregatorWinner?: (AggregatorSaleWinnerGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateClientFromAggregatorWinnerInput} })
+    /**
+     * Read a platform's results files for a sale, compare them with Basta and
+     * replace the sale's stored results for that platform. Links between winners
+     * and clients are kept. `.xls`, `.xlsx` and `.csv` files are read, told apart by
+     * content; a CSV is UTF-8 with commas or semicolons between fields, and a
+     * workbook is read from its first sheet only. Fails with `invalid argument` and reason
+     * `AGGREGATOR_RESULTS_FILE_INVALID` if a file cannot be read, with the
+     * extensions `file` (1-based position), `fileName`, `row`, `column` and
+     * `problem` saying where and what; with `invalid argument` if the platform is
+     * `ATG`, whose results are read from ATG; with `not found` if the sale is not in
+     * the account; and with `precondition failed` and reason
+     * `AGGREGATOR_NOT_ENABLED` or `AGGREGATOR_PLATFORM_UNAVAILABLE` if the platform
+     * is not enabled for the account. Fails with `too many requests` while another
+     * import is being read; send it again shortly. A failed import keeps the
+     * previous results.
+     */
+    importAggregatorSaleResults?: (AggregatorSaleResultsGenqlSelection & { __args: {accountId: Scalars['ID'], input: ImportAggregatorSaleResultsInput} })
     /**
      * Configure what one notification sends on one channel, replacing that channel
      * wholesale and leaving the others untouched. Fails unless the account has an
@@ -16600,6 +20635,11 @@ export interface MutationGenqlSelection{
     setWorkflowScheduleOffsets?: (WorkflowScheduleOffsetsGenqlSelection & { __args: {accountId: Scalars['ID'], input: SetWorkflowScheduleOffsetsInput} })
     /** Updates the account's cataloguing workflow configuration and returns the resulting settings. */
     updateWorkflowSettings?: (UpdateWorkflowSettingsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateWorkflowSettingsInput} })
+    /**
+     * Turns changes by AI assistants (the Basta MCP connector) on or off for the account. Only an owner
+     * signed in to the dashboard may call it; admins, API keys and AI assistants are refused.
+     */
+    updateAiAssistantSettings?: (UpdateAiAssistantSettingsPayloadGenqlSelection & { __args: {accountId: Scalars['ID'], input: UpdateAiAssistantSettingsInput} })
     /** Sets or clears one per-sale key-date override. A non-null overrideDate sets/upserts the override; a null overrideDate clears it so the date reverts to the account-computed value. */
     setSaleWorkflowDateOverride?: (SaleGenqlSelection & { __args: {accountId: Scalars['ID'], saleId: Scalars['ID'], dateType: WorkflowDateType, overrideDate?: (Scalars['Time'] | null)} })
     /**
@@ -16653,6 +20693,13 @@ export interface MutationGenqlSelection{
      * DRAFT watermark.
      */
     generatePhoneClerkSheet?: (DocumentDownloadGenqlSelection & { __args: {accountId: Scalars['String'], saleId: Scalars['String'], lineNumber: Scalars['Int']} })
+    /**
+     * The auctioneer's book for the sale: every lot that is not hidden, five to a landscape page, with its
+     * details, estimate, reserve, top three book bids and phone lines, and blank paddle and hammer columns.
+     * A withdrawn lot prints marked WITHDRAWN without bids or phone lines; excludeWithdrawn leaves them out.
+     * The link expires and the book is not kept, so print again when bids change.
+     */
+    generateAuctioneersBook?: (DocumentDownloadGenqlSelection & { __args: {accountId: Scalars['String'], saleId: Scalars['String'], excludeWithdrawn?: (Scalars['Boolean'] | null)} })
     /** Create a new affiliate for an account. The affiliate is created in an active state. */
     createAffiliate?: (AffiliateGenqlSelection & { __args: {accountId: Scalars['ID'], input: CreateAffiliateInput} })
     /** Update an existing affiliate. Only fields present on the input are changed. */
@@ -16672,6 +20719,12 @@ feeRules: ConsignmentFeeRuleInput[],
 externalId?: (Scalars['String'] | null),
 /** Whether the consignment is reported separately. */
 reportSeparately?: (Scalars['Boolean'] | null),
+/**
+ * When true, a statement that receives one of this consignment's items is put on
+ * hold, once per statement; a later release by hand is kept.
+ * Omitted or null stores false.
+ */
+holdStatementsOnCreate?: (Scalars['Boolean'] | null),
 /**
  * Staff of the consignment, the first being the lead. Each must be a member of the
  * account. Omitted copies the appraisal's staff and lead.
@@ -17054,13 +21107,26 @@ export interface OrderLineGenqlSelection{
     sellerFees?: OrderLineFeeGenqlSelection
     /** Fees Basta charges on this line. Empty when it charges none. */
     platformFees?: OrderLinePlatformFeeGenqlSelection
-    /** Item associated with the order line. */
+    /**
+     * Item associated with the order line. Null on a charge line: a line for
+     * charges to the order as a whole, with an amount of 0 and its `fees` carrying
+     * the charges.
+     */
     item?: SaleItemOrItemGenqlSelection
     /**
-     * The tax frozen on this line's hammer by the order's invoice. Null until an
-     * invoice is issued through Basta, for an invoice recorded from another
-     * system, when the house charges no tax, for a cancelled order, and for a
-     * line added since the invoice was last published.
+     * Item requirements ticked on the line's item now, as Item.requirements returns them.
+     * Empty on a charge line or when the item no longer exists. Null, with an error on this
+     * field, when they cannot be read, so the rest of the order still loads. A lot's
+     * SaleItem.requirements is instead the copy frozen at close. A requirement with purpose
+     * WORK_OF_ART or GUN_LICENCE means the item needs that check before release;
+     * InvoiceBanner.requirementPurposes is the search index's copy of the same for the list.
+     */
+    itemRequirements?: ItemRequirementAssignmentGenqlSelection
+    /**
+     * The tax on this line's hammer. The invoice issued from the order carries
+     * the same figure. Null until the order's tax is calculated, when the house
+     * charges no tax on the hammer, and when the tax could not be resolved (see
+     * `PaymentOrder.taxProblem`).
      */
     tax?: AppliedTaxGenqlSelection
     __typename?: boolean | number
@@ -17084,11 +21150,15 @@ export interface OrderLineFeeGenqlSelection{
     /** Is system defined, cannot be edited. */
     isSystemDefined?: boolean | number
     /**
-     * The tax frozen on this fee by the order's invoice. Null until an invoice is
-     * issued through Basta, for an invoice recorded from another system, when the
-     * house charges no tax, for a cancelled order, in `sellerFees`, and for a fee
-     * the invoice cannot match: one added since the invoice was last published,
-     * or one of several fees of the same name changed by an edit.
+     * The buyer's premium this fee was picked from. Set only on the fees of a
+     * charge line (a line with no item); null otherwise.
+     */
+    buyerPremiumId?: boolean | number
+    /**
+     * The tax on this fee. The invoice issued from the order carries the same
+     * figure. Null until the order's tax is calculated, when the house charges no
+     * tax on the fee, when the tax could not be resolved (see
+     * `PaymentOrder.taxProblem`), and in `sellerFees`.
      */
     tax?: AppliedTaxGenqlSelection
     __typename?: boolean | number
@@ -17109,17 +21179,29 @@ export interface OrderLinePlatformFeeGenqlSelection{
 }
 
 
-/** Money the house received against an order. */
+/**
+ * Money received against an order, or given back to the buyer: recorded by the
+ * house, or paid or refunded by card online.
+ */
 export interface OrderPaymentGenqlSelection{
     id?: boolean | number
-    /** Minor units. */
+    /** Minor units, positive. `kind` says whether it was received or given back. */
     amount?: boolean | number
+    kind?: boolean | number
+    method?: boolean | number
+    /** Only SUCCEEDED rows count toward `amountPaid` and `amountRefunded`. */
+    status?: boolean | number
     /** YYYY-MM-DD the money was received. */
     receivedOn?: boolean | number
-    /** Bank reference or note, as entered. */
+    /** Reference or note, e.g. a bank or card-terminal reference. */
     reference?: boolean | number
     /** UTC RFC3339 date and time the payment was recorded. */
     createdAt?: boolean | number
+    /**
+     * True when an operator recorded this payment rather than a payment provider;
+     * only these can be deleted.
+     */
+    recordedByHand?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -17311,35 +21393,91 @@ export interface PaymentOrderGenqlSelection{
      * `invoiceSettings`.
      */
     paymentTermsDays?: boolean | number
-    /** Hammer plus buyer fees over all lines, in minor units. */
+    /**
+     * Hammer plus buyer fees over all lines, before tax, in minor units. The
+     * total including tax is `total + taxTotal`.
+     */
     total?: boolean | number
     /**
-     * All tax on the order's invoice, in minor units. Zero until an invoice is
-     * issued through Basta, and when the house charges no tax.
+     * Sum of the lots' hammer prices on the order's invoice, in minor units. Zero
+     * until an invoice is issued through Basta.
+     */
+    hammerTotal?: boolean | number
+    /**
+     * All fees charged to the buyer on the order's invoice, in minor units,
+     * excluding tax: the buyer's premium plus any platform fee the buyer pays.
+     * Zero until an invoice is issued through Basta.
+     */
+    feesTotal?: boolean | number
+    /**
+     * The buyer's premium on the order's invoice, in minor units, excluding tax.
+     * Part of `feesTotal`. Null until an invoice is issued through Basta, and for
+     * some invoices issued before this figure was available.
+     */
+    buyersPremiumTotal?: boolean | number
+    /**
+     * All tax on the order, in minor units. It is recalculated when the order's
+     * lines change, and the invoice issued from the order carries the same
+     * figure. Zero until the tax is calculated (see `taxedAt`), while
+     * `taxProblem` is set, and when the house charges no tax. For an order
+     * invoiced before tax was stored on orders, it is the invoice's figure.
      */
     taxTotal?: boolean | number
     /**
-     * The VAT shown separately on the order's invoice, one entry per tax code
-     * name, treatment and rate, in the order they first appear. Empty until an
-     * invoice is issued through Basta, and when none is shown separately.
+     * The VAT shown separately on the order, one entry per tax code name,
+     * treatment and rate, in the order they first appear. Empty until the tax is
+     * calculated, and when none is shown separately.
      */
     taxBands?: TaxBandGenqlSelection
     /**
      * The part of `taxTotal` included in fees under the margin scheme and not
-     * shown separately, in minor units. The order's printed invoice includes it
-     * in the fees and never shows it as VAT.
+     * shown separately, in minor units. The printed invoice includes it in the
+     * fees and never shows it as VAT.
      */
     taxInLieuTotal?: boolean | number
     /**
-     * True when some lot on the order's invoice is sold under the margin scheme.
-     * The PDF then says so.
+     * True when some lot on the order is sold under the margin scheme. The
+     * invoice PDF then says so.
      */
     marginScheme?: boolean | number
-    /** Minor units received against the order. */
+    /**
+     * When the order's tax was last calculated. Null when it never was; then
+     * `recalculateOrder` calculates it.
+     */
+    taxedAt?: boolean | number
+    /**
+     * Why the order's tax could not be resolved, for example a lot with no tax
+     * code. Null when it could, or was never calculated. Fix the cause, then
+     * run `recalculateOrder`. An order with a problem cannot be published.
+     */
+    taxProblem?: boolean | number
+    /**
+     * True when the tax settings or tax codes changed since the order's tax was
+     * calculated. Run `recalculateOrder` before publishing; a stale order cannot
+     * be published.
+     */
+    taxStale?: boolean | number
+    /** What changed, when `taxStale` is true. Null otherwise. */
+    taxStaleReason?: boolean | number
+    /**
+     * Minor units received against the order, net of refunds. Before an invoice
+     * is issued through Basta: `total` when the order was paid outside Basta,
+     * else zero.
+     */
     amountPaid?: boolean | number
-    /** `total` less `amountPaid`, in minor units. */
+    /**
+     * Owed on the order's issued invoice, tax included, less the payments
+     * received, in minor units. Before an invoice is issued: `total`, before tax.
+     * Zero for a cancelled order, and for an order paid outside Basta. A refund
+     * does not add to it.
+     */
     amountDue?: boolean | number
-    /** Money received against the order, oldest first. */
+    /** Minor units given back to the buyer. */
+    amountRefunded?: boolean | number
+    /**
+     * Payments and refunds against the order, oldest first, including ones still
+     * settling or that failed.
+     */
     payments?: OrderPaymentGenqlSelection
     /** PaymentID set if payment has been made on invoice */
     paymentId?: boolean | number
@@ -17598,6 +21736,87 @@ export interface PhotographyWorkflowSummaryGenqlSelection{
 
 
 /**
+ * One revision of a post-sale advice: the letter that tells a consignor the result of each of
+ * their items in a closed sale: its hammer price, its private treaty price, or Unsold. A main consignor gets one
+ * advice per sale covering all their consignments in it, and a separate advice for each
+ * consignment that is reported separately. Withdrawn items are left out.
+ */
+export interface PostsaleAdviceGenqlSelection{
+    id?: boolean | number
+    saleId?: boolean | number
+    /** The main consignor the advice is addressed to. */
+    consignor?: ConsignorGenqlSelection
+    /** The consignments whose items the advice lists. */
+    consignments?: ConsignmentGenqlSelection
+    /** Whether the advice covers a single consignment that is reported separately. */
+    reportedSeparately?: boolean | number
+    /** 1 for the first revision, increasing by one each time the advice is generated again. */
+    revision?: boolean | number
+    status?: boolean | number
+    /** Suggested file name of the document. */
+    filename?: boolean | number
+    generatedAt?: boolean | number
+    /** Id of the user that generated this revision. */
+    generatedBy?: boolean | number
+    /** When this revision was last emailed. Kept when the revision is superseded. */
+    sentAt?: boolean | number
+    /** Id of the user that last sent this revision. */
+    sentBy?: boolean | number
+    /** The address this revision was last emailed to. */
+    sentToEmail?: boolean | number
+    /** A short-lived link to download the document. */
+    download?: DocumentDownloadGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A sale's post-sale advices and the items left out of advice grouping. */
+export interface PostsaleAdviceListGenqlSelection{
+    /** The current revision of each advice, separately reported consignments included. */
+    advices?: PostsaleAdviceGenqlSelection
+    /**
+     * Items of the sale left out of advice grouping: those in no consignment (NO_CONSIGNMENT) and
+     * those whose consignment has no main consignor (NO_MAIN_CONSIGNOR). Other items with no advice
+     * are not listed. NO_CONSIGNOR_RECORD is reported only by generatePostsaleAdvices, never here.
+     */
+    skipped?: PresaleAdviceSkippedItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** The outcome of sending one post-sale advice. */
+export interface PostsaleAdviceSendResultGenqlSelection{
+    postsaleAdviceId?: boolean | number
+    /** Whether the email went out. */
+    sent?: boolean | number
+    /** Why the advice was not sent, or why it was sent but not marked SENT. Null on success. */
+    error?: boolean | number
+    /** The advice after the attempt. Null when it does not exist or is not a post-sale advice. */
+    advice?: PostsaleAdviceGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A page of a consignor's post-sale advices. */
+export interface PostsaleAdvicesConnectionGenqlSelection{
+    edges?: PostsaleAdvicesEdgeGenqlSelection
+    pageInfo?: PageInfoGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface PostsaleAdvicesEdgeGenqlSelection{
+    cursor?: boolean | number
+    node?: PostsaleAdviceGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
  * One revision of a pre-sale advice: the letter that tells a consignor which of their items
  * are in a sale. A main consignor gets one advice per sale covering all their consignments in
  * it, and a separate advice for each consignment that is reported separately. Withdrawn items
@@ -17655,14 +21874,14 @@ export interface PresaleAdviceSendResultGenqlSelection{
     sent?: boolean | number
     /** Why the advice was not sent, or why it was sent but not marked SENT. Null on success. */
     error?: boolean | number
-    /** The advice after the attempt. Null when it does not exist. */
+    /** The advice after the attempt. Null when it does not exist or is not a pre-sale advice. */
     advice?: PresaleAdviceGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
 
 
-/** An item of a sale that is on no pre-sale advice. */
+/** An item of a sale that is on no pre-sale or post-sale advice. */
 export interface PresaleAdviceSkippedItemGenqlSelection{
     itemId?: boolean | number
     reason?: boolean | number
@@ -17899,6 +22118,8 @@ export interface PublishSaleInput {saleId: Scalars['String']}
 export interface QueryGenqlSelection{
     /** Fetch information about an account */
     account?: (AccountGenqlSelection & { __args: {accountId: Scalars['String']} })
+    /** The third-party bidding platforms an account can be linked to, ordered by name. */
+    supportedAggregators?: SupportedAggregatorGenqlSelection
     /**
      * What auction data exists for the account: earliest/latest dates, lot count,
      * distinct currencies, projection freshness, and whether the historical
@@ -18012,11 +22233,50 @@ export interface QueryGenqlSelection{
      */
     noteTypes?: (NoteTypeGenqlSelection & { __args: {accountId: Scalars['String'], includeArchived?: (Scalars['Boolean'] | null)} })
     /**
+     * List an account's item requirements, ordered by name. By default only active
+     * requirements are returned; pass includeArchived: true to include archived ones.
+     */
+    itemRequirements?: (ItemRequirementGenqlSelection & { __args: {accountId: Scalars['String'], includeArchived?: (Scalars['Boolean'] | null)} })
+    /**
+     * List an account's shipping profiles, ordered by name. By default only active profiles
+     * are returned; pass includeArchived: true to include archived ones.
+     */
+    shippingProfiles?: (ShippingProfileGenqlSelection & { __args: {accountId: Scalars['ID'], includeArchived?: (Scalars['Boolean'] | null)} })
+    /** List an account's shipping zones with their countries and rates, ordered by name. */
+    shippingZones?: (ShippingZoneGenqlSelection & { __args: {accountId: Scalars['ID']} })
+    /**
+     * Estimate what shipping items of a sale to a country costs, using each item's shipping
+     * profile and the account's shipping zones and rates. Fails when the sale is not in the
+     * account, and for Dutch sales, where shipping estimates are not available. Nothing is
+     * charged.
+     */
+    shippingEstimate?: (ShippingEstimateGenqlSelection & { __args: {accountId: Scalars['ID'], input: ShippingEstimateInput} })
+    /**
      * List the notification integrations an account has set up, at most one per channel
      * — key entries by `channel`, not by position. An empty list means nothing is set up
      * on any channel this API version describes, and nothing is sent on those channels.
      */
     notificationIntegrations?: (NotificationIntegrationGenqlSelection & { __args: {accountId: Scalars['ID']} })
+    /**
+     * List the aggregator integrations an account has set up and the platforms it
+     * may connect to.
+     */
+    aggregatorIntegrations?: (AggregatorIntegrationsGenqlSelection & { __args: {accountId: Scalars['ID']} })
+    /**
+     * List the bid increment sets the account can use on ATG. Fails with
+     * `precondition failed` and reason `AGGREGATOR_NOT_ENABLED` if ATG is not
+     * enabled for the account, `AGGREGATOR_NOT_CONFIGURED` if the account is not
+     * connected to ATG, or `AGGREGATOR_NOT_VERIFIED` if the connection has not been
+     * verified with ATG, which is always the case for an API key.
+     */
+    atgIncrementSets?: (AggregatorIncrementSetGenqlSelection & { __args: {accountId: Scalars['ID']} })
+    /**
+     * A sale's sync to an aggregator platform, with every item and any problems
+     * found. A sale never synced reads as `DISABLED`. Fails with `precondition
+     * failed` and reason `AGGREGATOR_NOT_ENABLED` if the platform is not enabled for
+     * the account; read `aggregatorIntegrations.enabledPlatforms` first.
+     */
+    saleAggregatorSync?: (AggregatorSaleSyncGenqlSelection & { __args: {accountId: Scalars['ID'], saleId: Scalars['ID'], platform: AggregatorPlatform} })
     /**
      * Return the SendGrid API key an account's email integration sends with, in
      * plain text. Fails with `not found` if email is not set up for the account.
@@ -18034,6 +22294,8 @@ export interface QueryGenqlSelection{
     workflowScheduleOffsets?: (WorkflowScheduleOffsetsGenqlSelection & { __args: {accountId: Scalars['ID']} })
     /** Cataloguing workflow progress for a sale: counts of its lots by cataloguing status. Withdrawn lots are left out. A lot with no recorded status, or whose item cannot be loaded, counts as awaiting cataloguing. */
     cataloguingWorkflowSummaryForSale?: (CataloguingWorkflowSummaryGenqlSelection & { __args: {accountId: Scalars['ID'], saleId: Scalars['ID']} })
+    /** Auction notices for a sale: every item with an amendment and every withdrawn item, ordered by item number. */
+    auctionNotices?: (AuctionNoticesGenqlSelection & { __args: {accountId: Scalars['ID'], saleId: Scalars['ID']} })
     /** Photography workflow progress for a sale: counts of its lots by photography status. Withdrawn lots are left out. A lot with no recorded status, or whose item cannot be loaded, counts as to photograph. Fails with NOT_FOUND for an unknown sale and PERMISSION_DENIED for a sale in another account. */
     photographyWorkflowSummaryForSale?: (PhotographyWorkflowSummaryGenqlSelection & { __args: {accountId: Scalars['ID'], saleId: Scalars['ID']} })
     /** Cataloguing readiness for an item: which required schema fields are blank. Call before promoting an item to catalogued/proofed to warn about blanks. */
@@ -18085,6 +22347,17 @@ export interface QueryGenqlSelection{
      * pageInfo.totalRecords is not computed and is always 0.
      */
     consignorPresaleAdvices?: (PresaleAdvicesConnectionGenqlSelection & { __args: {accountId: Scalars['String'], consignorUserId: Scalars['String'], first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
+    /**
+     * The current revision of every post-sale advice of a sale, and the items left out of advice
+     * grouping because they are in no consignment or their consignment has no main consignor.
+     */
+    postsaleAdvices?: (PostsaleAdviceListGenqlSelection & { __args: {accountId: Scalars['String'], saleId: Scalars['String']} })
+    /**
+     * The current revision of every post-sale advice addressed to a consignor, across all sales,
+     * sent or not. Newest generated first. first defaults to 20; values above 100 are treated as 100.
+     * pageInfo.totalRecords is not computed and is always 0.
+     */
+    consignorPostsaleAdvices?: (PostsaleAdvicesConnectionGenqlSelection & { __args: {accountId: Scalars['String'], consignorUserId: Scalars['String'], first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /** The placeholders a consignment contract template may use. */
     consignmentContractPlaceholders?: (ContractPlaceholderGenqlSelection & { __args: {accountId: Scalars['String']} })
     /**
@@ -18195,7 +22468,11 @@ export interface QueryGenqlSelection{
     itemOffers?: (OffersConnectionGenqlSelection & { __args: {accountId: Scalars['String'], itemId: Scalars['String'], first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), status?: (OfferStatus | null), direction?: (PaginationDirection | null)} })
     /** List offers across an account's items, with optional filters. */
     offers?: (OffersConnectionGenqlSelection & { __args: {accountId: Scalars['String'], filter?: (OffersFilter | null), first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), direction?: (PaginationDirection | null)} })
-    /** List bids across an account, with optional filters. */
+    /**
+     * List bids across an account, with optional filters.
+     * pageInfo.totalRecords stops counting at 10,000 unless the filter sets saleId, saleCode or itemId;
+     * totalRecordsIsLowerBound says when it did.
+     */
     bids?: (BidsConnectionGenqlSelection & { __args: {accountId: Scalars['String'], filter?: (BidsFilter | null), first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), direction?: (PaginationDirection | null)} })
     salesAggregate?: (SalesAggregateGenqlSelection & { __args: {accountId: Scalars['String']} })
     /** User Bid Activity */
@@ -18220,7 +22497,8 @@ export interface QueryGenqlSelection{
     userOrders?: (OrderConnectionGenqlSelection & { __args: {accountId: Scalars['String'], userID: Scalars['String'], first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), before?: (Scalars['String'] | null), last?: (Scalars['Int'] | null)} })
     /**
      * Consignor statements for an account, newest first. Statements read here
-     * carry no lines; read one with `statement` for those.
+     * carry no lines; read one with `statement` for those. With a total bound, a
+     * page can be short or empty while `pageInfo.hasNextPage` is true.
      */
     statements?: (StatementConnectionGenqlSelection & { __args: {accountId: Scalars['ID'], filter?: (StatementFilter | null), first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null)} })
     /**
@@ -18272,6 +22550,7 @@ export interface QueryGenqlSelection{
      * For ASSET: READ_ITEM
      * For CONSIGNMENT: READ_CONSIGNMENT
      * For APPRAISAL: READ_APPRAISAL
+     * For INVOICE: READ_ORDER
      * For every other type: READ_SALE
      * 
      * Example queries:
@@ -18305,6 +22584,10 @@ export interface QueryGenqlSelection{
      *   An appraisal number matches as "2119", "ap2119" or "AP2119", and "AP21" matches as a prefix.
      *   A query of the form AP<number>-<line>, e.g. "AP2119-3", ranks appraisal AP2119 first.
      *   clientNames holds the names of every client on the appraisal, not only the main client.
+     * For INVOICE: invoiceNumber, invoiceNumberDigits, invoiceSequenceStr, clientNumberStr, clientName,
+     *   billingName, companies, clientEmail, invoiceEmail, externalId.
+     *   An invoice number matches as "INV-0042", "0042" or "42". clientNumberStr is the buyer's
+     *   client number. companies holds the billing company and the company printed on the invoice.
      */
     queryBy?: (Scalars['String'][] | null), 
     /**
@@ -18324,6 +22607,10 @@ export interface QueryGenqlSelection{
      * 
      * For APPRAISAL: createdAt (the default, descending), modifiedAt, appraisalNumber, clientNumber
      * and itemCount.
+     * 
+     * For INVOICE: createdAt (the default, descending; a typed query sorts by relevance first),
+     * modifiedAt, invoiceSequence, total, amountDue, lastPaymentAt, dueAt, issuedAt, publishedAt
+     * and clientNumber.
      */
     orderBy?: (Scalars['String'] | null), 
     /**
@@ -18333,12 +22620,20 @@ export interface QueryGenqlSelection{
      * with parentheses, e.g. "(vip:=true || tags:=collector) && blocked:=false"
      * 
      * For ITEM:
-     *   - lifecycleStatus: APPRAISAL, AVAILABLE, ALLOCATED, SOLD, or RETURN_TO_VENDOR
+     *   - lifecycleStatus: APPRAISAL, AVAILABLE, ALLOCATED, SOLD, RETURN_TO_VENDOR or UNSOLD
      *     e.g. "lifecycleStatus:=AVAILABLE" or "lifecycleStatus:=[ALLOCATED,SOLD]"
      *   - siteId: site UUID
      *   - siteLocationId: storage location UUID. A location's child locations are not
      *     included; pass their ids too, e.g. "siteLocationId:=[<location id>,<child id>]"
      *   - staffLeadUserId: user UUID of the assigned staff lead
+     *   - consignorIds: internal user id (User.id) of any consignor on the item's consignment,
+     *     main or co-consignor, e.g. "consignorIds:=<user id>" or "consignorIds:=[<id>,<id>]"
+     *   - buyerIds: internal user id (User.id) of anyone who bought the item in any sale: won it,
+     *     or bought it by buy-now or an accepted offer, e.g. "buyerIds:=<user id>". A winner not
+     *     yet linked to a client, such as a phone or aggregator bidder, counts once staff set the
+     *     bidder; older wins recorded before bidders were linked to clients appear once that
+     *     link is backfilled. Dutch auction winners are not included yet. On Basta's own marketplace
+     *     (basta.app) an auction win is recorded under the bidder's platform id instead.
      *   - saleIds: id of any sale the item has been in, not only its latest,
      *     e.g. "saleIds:=<sale id>"
      *   - consignmentNumber, consignmentLineNumber: e.g. "consignmentNumber:=2119" or
@@ -18347,6 +22642,12 @@ export interface QueryGenqlSelection{
      *     e.g. "photographyWorkflowStatus:=[TO_PHOTOGRAPH,PHOTOGRAPHED]"
      *   - hasConditionReport: true when the item's condition report has text or at least one
      *     public condition image (private images don't count), e.g. "hasConditionReport:=false"
+     *   - requirementIds: id (ItemRequirement.id) of an item requirement ticked on the item,
+     *     archived requirements included. One condition per requirement finds items with all of
+     *     them, e.g. "requirementIds:=[<id>] && requirementIds:=[<id>]"; a list finds items with
+     *     any of them, e.g. "requirementIds:=[<id>,<id>]"
+     *   - arr: true when ARR applies to the item, e.g. "arr:=true". ARR is never ticked, so use
+     *     this rather than the ARR requirement's id
      * 
      * For USER:
      *   - idVerificationStatus: VERIFIED or UNVERIFIED, e.g. "idVerificationStatus:=VERIFIED"
@@ -18375,6 +22676,14 @@ export interface QueryGenqlSelection{
      *   - photographyWorkflowStatus: TO_PHOTOGRAPH, PHOTOGRAPHED, or UPLOADED,
      *     e.g. "saleId:=<sale id> && photographyWorkflowStatus:=[TO_PHOTOGRAPH,PHOTOGRAPHED]".
      *     Also sortable via orderBy in workflow order, e.g. "photographyWorkflowStatus:asc".
+     *   - publishable: false when the lot is missing a required field of its item type, so
+     *     publishing the sale or marking the lot for preview would refuse it,
+     *     e.g. "saleId:=<sale id> && publishable:false". The publishable facet gives the
+     *     counts. Hidden and withdrawn lots are included, although publishing skips them.
+     *     A lot that has not been checked yet matches neither true nor false.
+     *     This is an indexed verdict, not a live publish check: after an item type's
+     *     required fields change, it can stay out of date until the lot is next updated,
+     *     so publishing may accept a lot still shown as false, or refuse one shown as true.
      * 
      * For CONSIGNMENT:
      *   - clientNumber: the main consignor's client number, e.g. "clientNumber:=1042"
@@ -18393,6 +22702,24 @@ export interface QueryGenqlSelection{
      *   - attributionChannelId: id of the client attribution channel
      *   - createdAt: Unix timestamp, e.g. "createdAt:[1767225600..1769904000]"
      *   - modifiedAt: Unix timestamp of the appraisal's last change, e.g. "modifiedAt:>=1767225600"
+     * 
+     * For INVOICE (amounts in minor currency units, dates as Unix timestamps):
+     *   - status: DRAFT, OPEN, INVOICE_ISSUED, PAID or CANCELLED, e.g. "status:=[INVOICE_ISSUED,PAID]"
+     *   - saleId: sale UUID, e.g. "saleId:=[<sale id>,<sale id>]"
+     *   - paymentProgress: UNPAID, PART_PAID or FULLY_PAID, e.g. "paymentProgress:=[UNPAID,PART_PAID]"
+     *   - total: invoice total, e.g. "total:[10000..50000]"
+     *   - amountDue: balance outstanding, e.g. "amountDue:>0"
+     *   - paymentMethods: BANK_TRANSFER, CARD, CASH or OTHER; matches when any payment received used
+     *     one of them, e.g. "paymentMethods:=[CARD,BANK_TRANSFER]"
+     *   - createdAt: when the order was created, e.g. "createdAt:[1767225600..1769904000]"
+     *   - paymentDates: the day each payment was received, 00:00 UTC; matches when any payment falls
+     *     in the range, e.g. "paymentDates:[1767225600..1769904000]"
+     *   - itemNumbers: item number of any item on the order, e.g. "itemNumbers:=[12,13]"
+     *   - clientUserId: the buyer's user id, as in InvoiceBanner.clientUserId, e.g. "clientUserId:=<user id>"
+     *   - currency: e.g. "currency:=GBP"
+     *   - modifiedAt: Unix timestamp of the order's last change, e.g. "modifiedAt:>=1767225600"
+     *   - requirementPurposes: WORK_OF_ART or GUN_LICENCE, as in InvoiceBanner.requirementPurposes;
+     *     matches when any item on the order needs it, e.g. "requirementPurposes:=[WORK_OF_ART,GUN_LICENCE]"
      */
     filterBy?: (Scalars['String'] | null)} })
     /**
@@ -18500,6 +22827,56 @@ lowRange: Scalars['Int'],
 /** Step of the rule in minor currency units. */
 step: Scalars['Int']}
 
+export interface RecalculateOrderInput {
+/** Calculate the order's tax again. */
+tax?: (Scalars['Boolean'] | null),
+/** Calculate the order's fees again. Not available yet: setting it is refused. */
+fees?: (Scalars['Boolean'] | null)}
+
+export interface RecalculateOrdersInput {
+/** Only orders of this sale. Null covers every open order of the account. */
+saleId?: (Scalars['ID'] | null),
+/** Calculate the orders' tax again. */
+tax?: (Scalars['Boolean'] | null),
+/** Calculate the orders' fees again. Not available yet: setting it is refused. */
+fees?: (Scalars['Boolean'] | null),
+/** The `next` of the previous call. Null starts from the oldest order. */
+after?: (Scalars['String'] | null)}
+
+
+/** What a call to `recalculateOrders` did. */
+export interface RecalculateOrdersResultGenqlSelection{
+    /** Orders looked at in this call. */
+    examined?: boolean | number
+    /** Orders whose tax was calculated. */
+    computed?: boolean | number
+    /** Orders whose tax could not be resolved; see `problems`. */
+    unresolved?: boolean | number
+    /**
+     * Orders left alone because an invoice is issued or another change was in
+     * progress on them.
+     */
+    skippedLocked?: boolean | number
+    /** Orders whose calculation failed; see `problems`. */
+    failed?: boolean | number
+    /** Why the unresolved and failed orders were, up to 200 per call. */
+    problems?: RecalculateProblemGenqlSelection
+    /** Pass as `after` to continue. Null when every order has been looked at. */
+    next?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** An order whose tax could not be resolved or calculated. */
+export interface RecalculateProblemGenqlSelection{
+    orderId?: boolean | number
+    /** What stopped it. */
+    problem?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface RecordConsignmentContractSignatureInput {consignmentId: Scalars['String'],
 /**
  * Id of a GENERATED or SENT revision. Without it, a signed revision with no
@@ -18521,7 +22898,28 @@ export interface RecordOrderPaymentInput {
 amount: Scalars['Int'],
 /** YYYY-MM-DD, at most one day after today. */
 receivedOn: Scalars['String'],
-/** Bank reference or note. */
+/** Reference or note, e.g. a bank or card-terminal reference. */
+reference?: (Scalars['String'] | null),
+/** How the money arrived; card when left out. */
+method?: (OrderPaymentMethod | null)}
+
+
+/** Input for recording a statement payout. */
+export interface RecordStatementPayoutInput {
+/**
+ * The statement's `payableAmount` as last read. The payout is rejected when
+ * the amount payable has changed since.
+ */
+expectedAmount: Scalars['Int'],
+/**
+ * The date it was paid, YYYY-MM-DD, no earlier than the day before the
+ * statement was issued and no later than tomorrow, both in UTC.
+ */
+paidOn: Scalars['String'],
+/**
+ * The payment reference, up to 200 characters. Leading and trailing spaces are
+ * dropped; an empty reference is stored as none.
+ */
 reference?: (Scalars['String'] | null)}
 
 export interface RegisterUserPaddleInput {
@@ -18639,6 +23037,45 @@ userId: Scalars['String'],
 /** Tag Name */
 name: Scalars['String']}
 
+
+/** Result of removeTagFromUsers. Ids are returned in lowercase. */
+export interface RemoveTagFromUsersPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that did not have the tag. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
+    /** Clients that cannot hold tags; the others were still untagged. */
+    failures?: UserTagFailureGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Input for removing one of a user's cards. */
+export interface RemoveUserPaymentMethodInput {
+/** The user's id, as returned in `UserInfo.userId`. */
+userId: Scalars['String'],
+/** The card's id, as returned in `Card.id`. */
+paymentMethodId: Scalars['String']}
+
+
+/** The result of removing one of a user's cards. */
+export interface RemoveUserPaymentMethodPayloadGenqlSelection{
+    /** The id of the card that was removed, as given in the input. */
+    removedPaymentMethodId?: boolean | number
+    /** The user's remaining cards, the default first. */
+    paymentMethods?: PaymentMethodGenqlSelection
+    /**
+     * The user's default card after the removal; null when there is none. When exactly one
+     * usable card remains it becomes the default.
+     */
+    defaultPaymentMethod?: PaymentMethodGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface RenameAttributionChannelInput {id: Scalars['String'],name: Scalars['String']}
 
 export interface RenameAttributionSourceInput {id: Scalars['String'],name: Scalars['String']}
@@ -18676,6 +23113,8 @@ export interface ReorderItemImages {itemId: Scalars['String'],imageOrderChanges:
 
 export interface ResetSaleFeesInput {saleId: Scalars['ID']}
 
+export interface ResyncSaleAggregatorInput {saleId: Scalars['ID'],platform: AggregatorPlatform}
+
 
 /** Input to retry an Action Hook log. */
 export interface RetryActionHookInput {
@@ -18705,6 +23144,16 @@ apiKeyId: Scalars['String']}
 export interface RevokeApiTokenInput {
 /** API token Id that needs to be revoked */
 apiTokenId: Scalars['String']}
+
+
+/** The replacement credentials for an ATG integration. */
+export interface RotateAtgAggregatorIntegrationCredentialsInput {
+/**
+ * Credentials the integration signs in with from now on. A username and password
+ * are checked with the platform before they replace the stored ones; an API key
+ * replaces them without being verified.
+ */
+credentials: AggregatorCredentialsInput}
 
 
 /** The replacement SendGrid API key. */
@@ -18814,7 +23263,10 @@ export interface SaleGenqlSelection{
     liveItem?: (LiveItemGenqlSelection & { __args?: {itemOrderInput?: (ItemOrderInput | null)} })
     /** Count of all bids in sale accross all items */
     saleBidsCounts?: boolean | number
-    /** Sum Of all highest bids per item */
+    /**
+     * @deprecated Use statistics.saleMetrics.currentBidTotal.
+     * Sum of the current highest bid on every item in the sale (in minor currency). Returns the same value as statistics.saleMetrics.currentBidTotal, so it can lag behind the latest bids and changes to the sale, and it is 0 until the sale's statistics are first calculated.
+     */
     sumOfHighestBids?: boolean | number
     /** Statistics for a sale providing insights into bidding activity, item performance, and auction dynamics. */
     statistics?: SaleStatisticsGenqlSelection
@@ -18849,6 +23301,13 @@ export interface SaleGenqlSelection{
      * True when the sale sets no premium of its own.
      */
     hasDefaultSaleFees?: boolean | number
+    /**
+     * The premiums as they apply to lots of this sale, before anything set on an
+     * item type or a single lot, disabled ones included. `appliesAt` on each says
+     * which level supplied the values. They are always in the sale's currency;
+     * `options.currency` is ignored.
+     */
+    buyerPremiums?: (BuyerPremiumConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (BuyerPremiumOptions | null)} })
     /** Users who have favourited (watchlisted) this sale, paginated. */
     watchlist?: (SaleWatchlistConnectionGenqlSelection & { __args?: {input?: (SaleWatchlistInput | null)} })
     /** Categories assigned to the sale */
@@ -19014,7 +23473,8 @@ export interface SaleGenreGenqlSelection{
     /**
      * The premiums as they apply to lots in sales of this genre, before anything
      * set on an item type, a sale or a single lot. `appliesAt` on each says which
-     * level supplied the values.
+     * level supplied the values. `options.currency` narrows them to one currency;
+     * omit it to read every currency.
      */
     buyerPremiums?: (BuyerPremiumConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (BuyerPremiumOptions | null)} })
     __typename?: boolean | number
@@ -19061,6 +23521,16 @@ export interface SaleItemGenqlSelection{
     subTitle?: boolean | number
     /** Condition report for the lot. Null when the lot has no condition text and no condition images. */
     conditionReport?: ConditionReportGenqlSelection
+    /**
+     * How many distinct requesters (by email, case-insensitive) have an OPEN condition report request
+     * on this lot. 0 when none are waiting, null when the count can't be loaded right now.
+     */
+    conditionReportRequesterCount?: boolean | number
+    /**
+     * The amendment to this item in this sale, read to bidders before the sale starts.
+     * Null when the item has none in this sale.
+     */
+    amendment?: SaleItemAmendmentGenqlSelection
     /** Number of bids that have been placed on the item */
     totalBids?: boolean | number
     /** Item description */
@@ -19117,6 +23587,11 @@ export interface SaleItemGenqlSelection{
      * Null/empty for integrating applications
      */
     slug?: boolean | number
+    /**
+     * Link to this item on the organisation's own website, built from the account's
+     * itemUrlTemplate. Null when no template is set or the item lacks a value it needs.
+     */
+    websiteUrl?: boolean | number
     /** Active Order information associated with item. */
     paymentOrder?: PaymentOrderGenqlSelection
     /** All Orders associated with the item. */
@@ -19238,6 +23713,13 @@ export interface SaleItemGenqlSelection{
      * underlying item until the lot sells, after which the value is fixed.
      */
     arr?: boolean | number
+    /**
+     * The lot's item requirements, then ARR when it applies; the ticked requirements and their values
+     * are frozen when the lot closes. Returns an error rather than an empty list when they cannot be read.
+     */
+    requirements?: ItemRequirementAssignmentGenqlSelection
+    /** When the lot's requirements were frozen at close (RFC3339, UTC). Null while the lot is open. */
+    requirementsLockedAt?: boolean | number
     /** Offer configuration for this item; null when the item does not accept offers. */
     offerConfig?: ItemOfferConfigGenqlSelection
     /** Offers placed on this item. */
@@ -19258,21 +23740,38 @@ export interface SaleItemGenqlSelection{
     directSell?: DirectSellGenqlSelection
     /**
      * The charges that apply to this lot, already restated for it. Resolved from
-     * the lot, then its consignment, item type and sale genre, then the account;
-     * `appliesAt` on each says which one supplied the values.
-     * 
-     * A lot has no buyer until it sells, so charges set on a user are not
-     * considered here. Defaults to the lot's own currency.
+     * the lot, then its consignment, its main consignor, its item type and sale
+     * genre, then the account; `appliesAt` on each says which one supplied the
+     * values. Defaults to the lot's own currency.
      */
     charges?: (ChargeConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (ChargeOptions | null)} })
     /**
-     * The premiums that apply to this lot, disabled ones included, always in the
-     * sale's currency. Once the lot closes these are the premiums it was charged,
-     * and they no longer change. `options.currency` is ignored.
+     * The premiums that apply to this lot, disabled ones included. Once the lot
+     * closes these are the premiums it was charged, and they no longer change.
+     * They are always in the sale's currency; `options.currency` is ignored.
      */
     buyerPremiums?: (BuyerPremiumConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (BuyerPremiumOptions | null)} })
     /** When this lot's premiums were fixed. Null while they still follow the levels above. */
     buyerPremiumsFixedAt?: boolean | number
+    /**
+     * The tax code set on this lot's item for its hammer price. Null when the item
+     * has none of its own, in which case its item type's code or the account's
+     * default applies.
+     */
+    hammerTaxCode?: TaxCodeGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** An amendment to an item in one sale, read to bidders before the sale starts. Applies to this sale only. */
+export interface SaleItemAmendmentGenqlSelection{
+    /** Free text, at most 500 characters, may span several lines. */
+    amendment?: boolean | number
+    /** When the amendment was last set (RFC3339). */
+    updated?: boolean | number
+    /** The staff member who last set the amendment. Null when set with an API key; a removed staff member has an empty name. */
+    updatedBy?: AuthorGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -20292,6 +24791,7 @@ export interface SearchResultItemGenqlSelection{
     on_Activity?:ActivityGenqlSelection,
     on_ConsignmentBanner?:ConsignmentBannerGenqlSelection,
     on_AppraisalBanner?:AppraisalBannerGenqlSelection,
+    on_InvoiceBanner?:InvoiceBannerGenqlSelection,
     on_Node?: NodeGenqlSelection,
     on_Asset?: AssetGenqlSelection,
     __typename?: boolean | number
@@ -20393,8 +24893,25 @@ export interface SendGridNotificationIntegrationGenqlSelection{
     __scalar?: boolean | number
 }
 
+export interface SendPostsaleAdvicesInput {
+/**
+ * The advice revisions to email, at most 25. A GENERATED or SENT revision can be sent; a SUPERSEDED
+ * one, or one that is not a post-sale advice, is refused.
+ */
+postsaleAdviceIds: Scalars['String'][]}
+
+export interface SendPostsaleAdvicesResultGenqlSelection{
+    /** One result per distinct requested advice id, in the order each id was first requested. */
+    results?: PostsaleAdviceSendResultGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface SendPresaleAdvicesInput {
-/** The advice revisions to email, at most 25. A GENERATED or SENT revision can be sent; a SUPERSEDED one is refused. */
+/**
+ * The advice revisions to email, at most 25. A GENERATED or SENT revision can be sent; a SUPERSEDED
+ * one, or one that is not a pre-sale advice, is refused.
+ */
 presaleAdviceIds: Scalars['String'][]}
 
 export interface SendPresaleAdvicesResultGenqlSelection{
@@ -20410,6 +24927,46 @@ export interface SendPropertyReceiptInput {receiptId: Scalars['String'],
  * display name.
  */
 recipientEmail?: (Scalars['String'] | null)}
+
+
+/**
+ * Input for setting what an aggregator fee does at one level, replacing
+ * whatever that level said before.
+ */
+export interface SetAggregatorFeeAtScopeInput {aggregatorFeeId: Scalars['ID'],scope: AggregatorFeeScopeInput,
+/** DISABLED waives the fee at this level. */
+status: AggregatorFeeStatus,
+/** In minor currency units. Omit or pass 0 for no floor. */
+minimum?: (Scalars['Int'] | null),
+/** In minor currency units. Omit or pass 0 for no cap. */
+maximum?: (Scalars['Int'] | null),
+/**
+ * The level's own ladder, with the same rules as setAggregatorFeeBands. Pass
+ * an empty list to keep the fee's ladder with these bounds.
+ */
+bands: LadderBandInput[]}
+
+
+/** Input for replacing an aggregator fee's ladder. */
+export interface SetAggregatorFeeBandsInput {aggregatorFeeId: Scalars['ID'],
+/**
+ * Must start at 0, join end to end and finish with exactly one open-ended band.
+ * An empty list clears the ladder, so the fee charges nothing.
+ */
+bands: LadderBandInput[]}
+
+
+/** Input for enabling or disabling an aggregator fee. */
+export interface SetAggregatorFeeStatusInput {aggregatorFeeId: Scalars['ID'],status: AggregatorFeeStatus}
+
+export interface SetAggregatorWinnerClientInput {saleId: Scalars['ID'],platform: AggregatorPlatform,
+/** The winner's `platformBidderId` in the sale's results. */
+platformBidderId: Scalars['String'],
+/**
+ * The user id of a client of the account. Null removes the link, and the winner
+ * goes back to its email match.
+ */
+clientUserId?: (Scalars['String'] | null)}
 
 export interface SetAppointmentSettingsInput {
 /** Whether clients can request appointments. */
@@ -20484,6 +25041,15 @@ export interface SetBuyerPremiumStatusInput {buyerPremiumId: Scalars['ID'],statu
 
 export interface SetCataloguingWorkflowStatusPayloadGenqlSelection{
     item?: ItemGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface SetCataloguingWorkflowStatusesPayloadGenqlSelection{
+    /** The items that were found, with their status after the change. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -20568,6 +25134,20 @@ export interface SetDisplayNumbersInput {saleId: Scalars['String'],
 /** Explicit per-item lot numbers to set in bulk. Existing numbers are overwritten. */
 assignments: DisplayNumberAssignmentInput[]}
 
+export interface SetImagePrivateInput {
+/** The image to mark private or public. */
+imageId: Scalars['String'],
+/** The entity the image is linked to: ITEM or SALE_ITEM. */
+imageType: ImageType,
+/** Which list of the item or lot the image is in. */
+kind?: (ImageKind | null),
+/** The item the image is linked to. */
+itemId: Scalars['String'],
+/** Required when imageType is SALE_ITEM. */
+saleId?: (Scalars['String'] | null),
+/** True hides the image from bidders; false makes it public again. */
+private: Scalars['Boolean']}
+
 
 /**
  * Input for setting an item's Artist's Resale Right flag. Omit arr to clear the
@@ -20612,11 +25192,47 @@ export interface SetItemOfferConfigInput {itemId: Scalars['String'],enabled: Sca
  */
 cancelPendingOffers?: (Scalars['Boolean'] | null)}
 
+export interface SetItemShippingProfilesPayloadGenqlSelection{
+    /** The items that were found, with their shipping profile after the change. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface SetItemSiteLocationInput {itemId: Scalars['String'],siteId: Scalars['String'],
 /** When omitted or null the item is placed at the site with no location. */
 locationId?: (Scalars['String'] | null)}
 
+export interface SetItemSiteLocationsPayloadGenqlSelection{
+    /** The items that were found, with their site and location after the change. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface SetItemStaffLeadsPayloadGenqlSelection{
+    /** The items that were found, with their staff lead after the change. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface SetItemStatusInput {itemId: Scalars['String'],status: ItemLifecycleStatus}
+
+export interface SetItemStatusesPayloadGenqlSelection{
+    /** The items that were found, with their status after the change. */
+    items?: ItemGenqlSelection
+    /** Requested item ids that were not found in the account or are deleted. These were not changed. */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 
 /**
@@ -20629,8 +25245,9 @@ itemTypeId: Scalars['ID'],
 /** Omit to use the account's default. */
 hammerTaxCodeId?: (Scalars['ID'] | null),
 /**
- * IMPORT codes are refused: import VAT applies to the hammer only.
- * Omit to use the account's default.
+ * IMPORT and MARGIN codes are refused: import VAT applies to the hammer only
+ * and a margin code only marks the lot as under the scheme. Omit to use the
+ * account's default.
  */
 chargeTaxCodeId?: (Scalars['ID'] | null)}
 
@@ -20709,9 +25326,19 @@ export interface SetPhotographyWorkflowStatusesPayloadGenqlSelection{
     __scalar?: boolean | number
 }
 
+export interface SetSaleAggregatorSyncInput {saleId: Scalars['ID'],platform: AggregatorPlatform,
+/** True to start syncing the sale, false to stop. */
+enabled: Scalars['Boolean']}
+
 
 /** Input for replacing the categories assigned to a sale. */
 export interface SetSaleCategoriesInput {saleId: Scalars['ID'],categoryIds: Scalars['ID'][]}
+
+export interface SetSaleItemAmendmentInput {saleId: Scalars['ID'],
+/** Must be an item in the sale. */
+itemId: Scalars['ID'],
+/** At most 500 characters after trimming. Empty or blank clears the amendment. */
+amendment: Scalars['String']}
 
 
 /**
@@ -20743,6 +25370,30 @@ overrideOnConflict?: (Scalars['Boolean'] | null)}
 
 /** Input object for when setting sale item status */
 export interface SetSaleItemStatusInput {saleId: Scalars['String'],itemId: Scalars['String'],status: ItemStatus}
+
+
+/** Input for highlighting or un-highlighting many lots of one sale at once. */
+export interface SetSaleItemsHighlightInput {
+/** The sale the lots belong to. */
+saleId: Scalars['String'],
+/** The lots to change, 1 to 1000 distinct item ids. Repeated ids count once. */
+itemIds: Scalars['String'][],
+/** True highlights the lots, false removes their highlight. */
+highlighted: Scalars['Boolean']}
+
+
+/** Result of setSaleItemsHighlight. */
+export interface SetSaleItemsHighlightPayloadGenqlSelection{
+    /** The sale's highlighted lots after the change, ordered by position. */
+    highlighted?: HighlightedSaleItemConnectionGenqlSelection
+    /**
+     * Requested item ids not found as lots of the sale, in canonical lowercase form. These were not
+     * changed. A lot added to the sale moments ago can appear here; retrying it later succeeds.
+     */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 
 /** Input object for marking or unmarking lots for preview. */
@@ -20779,6 +25430,15 @@ export interface SetSaleStatusInput {saleId: Scalars['String'],status: SaleStatu
  * open-ended range.
  */
 export interface SetSectionMarkerInput {id?: (Scalars['ID'] | null),title: Scalars['String'],summary?: (Scalars['String'] | null),fromItemNumber: Scalars['Int'],toItemNumber?: (Scalars['Int'] | null),imageAssetId?: (Scalars['String'] | null),isFeaturedSelection: Scalars['Boolean']}
+
+
+/**
+ * Sets the rate for a shipping profile in a zone, replacing any rate already set.
+ * Amounts are zero or more, in minor units of the profile's currency.
+ */
+export interface SetShippingRateInput {zoneId: Scalars['ID'],profileId: Scalars['ID'],firstItemAmount: Scalars['Int'],additionalItemAmount: Scalars['Int'],
+/** Up to 100 characters. Omit or pass an empty string for none. */
+carrierService?: (Scalars['String'] | null)}
 
 
 /** Input for setting a charge's amount on a draft statement. */
@@ -20819,6 +25479,38 @@ hammer?: (Scalars['Int'] | null),
 /** Why the change was made, up to 1000 characters. Kept with the edit. */
 note?: (Scalars['String'] | null)}
 
+
+/**
+ * The scope of a tax code change. Give exactly one of itemTypes or items, with
+ * 1 to 500 entries, each listed once.
+ */
+export interface SetTaxCodesInput {
+/**
+ * Set the codes for lots of up to 500 item types. Each item type needs at
+ * least one code, which replaces any it had. A code left null falls through to
+ * the account's default. IMPORT and MARGIN codes are refused on the charge
+ * code.
+ */
+itemTypes?: (ItemTypeTaxCodesInput[] | null),
+/**
+ * Set the code for the hammer price of up to 500 items. An item's code
+ * replaces any it had and is used before its item type's code and the
+ * account's default, in every sale the item is offered in. It applies to
+ * statements not yet issued and to any invoice reissued later in any sale
+ * holding the item; an invoice already issued keeps its tax until reissued.
+ * Refused while the account's tax regime is NONE, and if an item is not found
+ * in the account.
+ */
+items?: (ItemTaxCodeInput[] | null)}
+
+
+/** Input for choosing a user's default card. */
+export interface SetUserDefaultPaymentMethodInput {
+/** The user's id, as returned in `UserInfo.userId`. */
+userId: Scalars['String'],
+/** The card's id, as returned in `Card.id`. */
+paymentMethodId: Scalars['String']}
+
 export interface SetUserExternalIdInput {
 /** Internal Basta user id (User.id), delivered in the user webhook payload. */
 id: Scalars['String'],
@@ -20844,6 +25536,45 @@ bidOrigin?: (BidOriginInput | null),
  */
 registrationId?: (Scalars['String'] | null)}
 
+
+/** Result of setUsersClientLead. Ids are returned in lowercase. */
+export interface SetUsersClientLeadPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that already had the client lead. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Result of setUsersTrustLevel. Ids are returned in lowercase. */
+export interface SetUsersTrustLevelPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that already had the trust level. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Result of setUsersVip. Ids are returned in lowercase. */
+export interface SetUsersVipPayloadGenqlSelection{
+    /** Clients changed. */
+    changedUserIds?: boolean | number
+    /** Clients that already had the VIP value. */
+    unchangedUserIds?: boolean | number
+    /** Ids that are not clients of the account. */
+    skippedUserIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface SetValuationRequestSettingsInput {
 /** Whether the public form accepts submissions. */
 enabled: Scalars['Boolean'],
@@ -20855,6 +25586,179 @@ recipientEmails: Scalars['String'][]}
 
 /** Full replacement of the account's workflow schedule grid. Rows equal to the platform default are stored as modifications only when they differ; omitted date types fall back to their platform default. */
 export interface SetWorkflowScheduleOffsetsInput {rows: WorkflowScheduleRowInput[]}
+
+
+/**
+ * What shipping items of a sale to a country costs, in minor units of the sale's currency.
+ * Items that ship with the same carrier service, ignoring case and surrounding spaces, are
+ * one shipment: the item with the highest first item amount pays it, every other item pays
+ * its own profile's additional item amount.
+ */
+export interface ShippingEstimateGenqlSelection{
+    /**
+     * The zone the country is in. Null when the country is in no zone, or when no item
+     * could be quoted.
+     */
+    zone?: ShippingEstimateZoneGenqlSelection
+    /** The sale's currency. */
+    currency?: boolean | number
+    /** Sum of the shipments. */
+    total?: boolean | number
+    /** One line per quoted item, in request order. */
+    lines?: ShippingEstimateLineGenqlSelection
+    shipments?: ShippingShipmentGenqlSelection
+    /**
+     * Requested item ids that are not in the sale, not in the account or deleted. These
+     * were not quoted.
+     */
+    skippedItemIds?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Items of one sale to quote shipping for, to one destination country. */
+export interface ShippingEstimateInput {
+/** The sale the items are in. The estimate is in the sale's currency. */
+saleId: Scalars['ID'],country: Country,
+/** 1 to 1000 item ids; repeated ids are quoted once. */
+itemIds: Scalars['ID'][]}
+
+
+/** The shipping quote for one item. */
+export interface ShippingEstimateLineGenqlSelection{
+    itemId?: boolean | number
+    /** True when the item can be shipped to the country with its shipping profile. */
+    eligible?: boolean | number
+    /** Why the item cannot be shipped. Null when eligible. */
+    reason?: boolean | number
+    /** What the item pays. 0 when not eligible. */
+    amount?: boolean | number
+    /** Whether the item pays its first item or its additional item amount. Null when not eligible. */
+    basis?: boolean | number
+    /** The carrier service of the item's rate. Empty when not eligible or when the rate has none. */
+    carrierService?: boolean | number
+    /**
+     * The item's value checked against its profile's maximum value: the hammer price when
+     * the item sold, else its high estimate, else its low estimate. Null when unknown.
+     */
+    value?: boolean | number
+    /** Where value came from. Null when value is null. */
+    valueBasis?: boolean | number
+    /**
+     * The weight in grams checked against the profile's maximum weight: the item's boxed
+     * weight, else its specified weight, else the profile's default weight. Null when unknown.
+     */
+    weightGrams?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ShippingEstimateZoneGenqlSelection{
+    id?: boolean | number
+    name?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A class of items that ship alike, such as small jewellery or framed paintings, with
+ * optional weight and value limits. Its maximum value and every rate set for it are in
+ * the profile's currency.
+ */
+export interface ShippingProfileGenqlSelection{
+    id?: boolean | number
+    /** Unique among the account's active profiles, ignoring case. */
+    name?: boolean | number
+    /**
+     * Currency of the maximum value and of every rate for the profile. Set when the
+     * profile is created and cannot be changed.
+     */
+    currency?: boolean | number
+    /** Weight in grams used for an item that has no weight. Null means none. */
+    defaultWeightGrams?: boolean | number
+    /** Heaviest item, in grams, the profile ships. Null means no limit. */
+    maxWeightGrams?: boolean | number
+    /**
+     * Highest item value, in minor units of the profile's currency, the profile ships.
+     * Null means no limit.
+     */
+    maxValue?: boolean | number
+    /**
+     * True when the profile is archived. An archived profile keeps its rates and stays on
+     * the items it is already set on, but cannot be set on more items.
+     */
+    archived?: boolean | number
+    /**
+     * How many of the account's items, deleted items excluded, have the profile.
+     * Null when the count is unavailable; the rest of the profile is still returned.
+     */
+    itemCount?: boolean | number
+    created?: boolean | number
+    /** When the profile last changed. Send it back unchanged as expectedModified when updating. */
+    modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * What shipping an item of a profile to a zone costs, in minor units of the profile's
+ * currency. Items that ship together with the same carrier service are charged as one
+ * parcel: the item with the highest first item amount pays that amount, and every other
+ * item pays its own additional item amount.
+ */
+export interface ShippingRateGenqlSelection{
+    /** The profile the rate is for. Archived profiles are included. */
+    profile?: ShippingProfileGenqlSelection
+    /** Charged for the first item in a parcel. */
+    firstItemAmount?: boolean | number
+    /** Charged for each further item in the same parcel. */
+    additionalItemAmount?: boolean | number
+    /**
+     * Free text such as "Royal Mail Special Delivery". Items with the same carrier service,
+     * ignoring case and surrounding spaces, ship together. May be empty.
+     */
+    carrierService?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Items that ship together with one carrier service. */
+export interface ShippingShipmentGenqlSelection{
+    carrierService?: boolean | number
+    itemIds?: boolean | number
+    amount?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/**
+ * A named set of destination countries with a rate per shipping profile. A country is
+ * in at most one zone of an account.
+ */
+export interface ShippingZoneGenqlSelection{
+    id?: boolean | number
+    /** Unique among the account's zones, ignoring case. */
+    name?: boolean | number
+    /** The countries in the zone, ordered by code. */
+    countries?: boolean | number
+    /**
+     * One rate per shipping profile that ships to the zone. Items whose profile has no
+     * rate here cannot be shipped to the zone.
+     */
+    rates?: ShippingRateGenqlSelection
+    /**
+     * When the zone, its countries or its rates last changed. Send it back unchanged as
+     * expectedModified when updating.
+     */
+    modified?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 export interface ShopifyConfigurationGenqlSelection{
     /** Shopify Shop Id */
@@ -21025,6 +25929,11 @@ export interface StaffProfileGenqlSelection{
      * availability. Empty when not set.
      */
     phoneClerkNotes?: boolean | number
+    /**
+     * Biography of the staff member as sanitised rich-text HTML, at most 20 KB. Shown on
+     * the public website when the profile is published. Null when not set.
+     */
+    biography?: boolean | number
     /** Timestamp when the staff profile was created. */
     created?: boolean | number
     /** Timestamp when the staff profile was last updated. */
@@ -21132,20 +26041,20 @@ export interface StatementGenqlSelection{
     taxTotal?: boolean | number
     /**
      * The tax shown separately, one entry per tax code name, treatment and rate,
-     * in the order they first appear. Empty when no tax is shown separately, and
-     * on statements read from `statements`.
+     * in the order they first appear. Empty when no tax is shown separately.
+     * Filled on statements read from `statements` too.
      */
     taxBands?: TaxBandGenqlSelection
     /**
      * The part of `taxTotal` included in charges under the margin scheme and not
-     * shown separately, in minor currency units, signed like `total`. Zero on
-     * statements read from `statements`.
+     * shown separately, in minor currency units, signed like `total`. Filled on
+     * statements read from `statements` too.
      */
     taxInLieuTotal?: boolean | number
     /**
      * True when some charge includes its tax under the margin scheme. The PDF
-     * then states that the supply is under the margin scheme. False on statements
-     * read from `statements`.
+     * then states that the supply is under the margin scheme. Filled on
+     * statements read from `statements` too.
      */
     marginScheme?: boolean | number
     /** UTC+0 RFC3339 date and time the statement was issued. Null on a draft. */
@@ -21165,6 +26074,58 @@ export interface StatementGenqlSelection{
      * until the PDF is ready.
      */
     download?: DocumentDownloadGenqlSelection
+    /**
+     * The hold now in force: the latest hold by a user since the last release, or,
+     * when there is none, the first hold by a consignment since then. Null when the
+     * statement is not held. A held statement is not paid out; it can still be
+     * edited and issued.
+     */
+    hold?: StatementHoldEventGenqlSelection
+    /**
+     * Every time the statement was held or released, oldest first. Empty on
+     * statements read from `statements`.
+     */
+    holdHistory?: StatementHoldEventGenqlSelection
+    /**
+     * The sum of the `total` of every line on hold, in minor currency units,
+     * signed like `total`. Holding or releasing the statement does not change it.
+     * Filled on statements read from `statements` too.
+     */
+    heldLinesTotal?: boolean | number
+    /**
+     * What a payout recorded now would pay, in minor currency units: the total of
+     * the released items not yet paid out plus the signed
+     * `statementChargesOutstanding`, and never below 0. 0 on a draft, while the statement is held,
+     * or when no released item is left to pay. Filled on statements read from
+     * `statements` too.
+     */
+    payableAmount?: boolean | number
+    /** The sum of the amounts of the payouts not voided, in minor currency units. */
+    paidTotal?: boolean | number
+    /**
+     * The total of the lines of items that did not sell or were withdrawn, in
+     * minor currency units, zero or negative. These charges are owed whatever the
+     * buyers pay, and come off the first payouts in full.
+     */
+    statementChargesTotal?: boolean | number
+    /**
+     * The part of `statementChargesTotal` that no payout has settled yet, in minor
+     * currency units, signed. It is added to the next payout. It is usually zero or
+     * negative, and below 0 once every item is paid out it is what the consignor owes
+     * the house. It is positive when a voided payout's items totalled below 0 and a
+     * later payout still stands; paying those items again brings it back to 0.
+     */
+    statementChargesOutstanding?: boolean | number
+    /**
+     * True when an item that was paid out is on hold again, for example after a
+     * refund of its buyer's invoice.
+     */
+    payoutReversed?: boolean | number
+    /**
+     * Every payout of the statement, oldest first, voided ones included. Empty on
+     * statements read from `statements`.
+     */
+    payouts?: StatementPayoutGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -21219,12 +26180,78 @@ export interface StatementEdgeGenqlSelection{
  * a statement must match all the fields that are set.
  */
 export interface StatementFilter {
-/** Only statements for this sale. */
+/** Only statements for this sale. Cannot be combined with `saleIds`. */
 saleId?: (Scalars['ID'] | null),
+/**
+ * Only statements for any of these sales. Cannot be combined with `saleId`. At most 100.
+ * An empty list does not filter.
+ */
+saleIds?: (Scalars['ID'][] | null),
 /** Only statements addressed to this user. */
 consignorId?: (Scalars['ID'] | null),
 /** Only statements in this status. */
-status?: (StatementStatus | null)}
+status?: (StatementStatus | null),
+/**
+ * Returns statements whose number is this text, whose id or consignor's user id is this
+ * text, or whose consignor's name, email, company or client number matches it. Name, email,
+ * company and client number match nothing on accounts where clients sign in with Basta.
+ * Fails when more than 1000 clients match. At most 200 characters; must not be blank.
+ */
+query?: (Scalars['String'] | null),
+/**
+ * Returns only statements whose `total` is at or above this, in minor currency units.
+ * When `minTotal` or `maxTotal` is set, a page may hold fewer than `first` statements
+ * while more follow; continue from `pageInfo.endCursor`.
+ */
+minTotal?: (Scalars['Int'] | null),
+/**
+ * Returns only statements whose `total` is at or below this, in minor currency units.
+ * Must not be below `minTotal`.
+ */
+maxTotal?: (Scalars['Int'] | null),
+/** Returns only statements created after this time (RFC 3339), exclusive. */
+createdAfter?: (Scalars['String'] | null),
+/**
+ * Returns only statements created before this time (RFC 3339), exclusive. Must be after
+ * `createdAfter`.
+ */
+createdBefore?: (Scalars['String'] | null),
+/**
+ * Returns only statements with a line for the item with this item number, matched exactly.
+ * At most 32 characters; must not be blank.
+ */
+itemNumber?: (Scalars['String'] | null),
+/** True returns only held statements, false only statements that are not held. */
+onHold?: (Scalars['Boolean'] | null),
+/**
+ * True returns only statements with an item that was paid out and is on hold
+ * again, false only statements without one.
+ */
+payoutReversed?: (Scalars['Boolean'] | null)}
+
+
+/** One time a statement was held or released. */
+export interface StatementHoldEventGenqlSelection{
+    /** Unique identifier for the event. */
+    id?: boolean | number
+    /** Whether the statement was held or released. */
+    action?: boolean | number
+    /** Who or what held or released it. */
+    source?: boolean | number
+    /** Why, as entered by the user. Null when a consignment held it. */
+    reason?: boolean | number
+    /**
+     * The user, or the API client, that held or released it. Null when a
+     * consignment held it.
+     */
+    userId?: boolean | number
+    /** The consignment that held it. Null when a user held or released it. */
+    consignmentId?: boolean | number
+    /** UTC+0 RFC3339 date and time it was held or released. */
+    createdAt?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 
 /** One line on a statement: a lot and the charges raised on it. */
@@ -21256,6 +26283,20 @@ export interface StatementLineGenqlSelection{
     chargesTotal?: boolean | number
     /** The tax on this lot's charges, in minor currency units, signed like `total`. */
     taxTotal?: boolean | number
+    /**
+     * True while the buyer's invoice for this item is not paid in full, net of
+     * refunds (refunds of card payments taken on a Stripe-hosted invoice are not
+     * seen). An order paid without a Basta invoice releases its item once the
+     * payment is recorded. An item that did not sell is never on hold. Releasing
+     * the statement does not release its lines.
+     */
+    onHold?: boolean | number
+    /** Why the line is on hold. Null when it is not. */
+    holdReason?: boolean | number
+    /** The payout, not voided, that paid this line. Null while it is unpaid. */
+    payoutId?: boolean | number
+    /** True when the line was paid out and is on hold again. */
+    payoutReversed?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -21273,6 +26314,48 @@ export interface StatementLineChargeGenqlSelection{
     amount?: boolean | number
     /** The tax on the charge. Null when the house charges no tax on it. */
     tax?: AppliedTaxGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Money paid to the consignor for some of a statement's items. */
+export interface StatementPayoutGenqlSelection{
+    /** Unique identifier for the payout. */
+    id?: boolean | number
+    /** How it was paid. */
+    method?: boolean | number
+    /**
+     * What was paid, in minor currency units, never negative. 0 when the
+     * statement charges took the whole of the items' totals.
+     */
+    amount?: boolean | number
+    /** The total of the lines it paid, in minor currency units, signed like `total`. */
+    linesTotal?: boolean | number
+    /**
+     * The statement charges it settled, in minor currency units:
+     * `linesTotal` less `amount`.
+     */
+    statementChargesApplied?: boolean | number
+    /** The date it was paid, YYYY-MM-DD. */
+    paidOn?: boolean | number
+    /** The payment reference, for example a bank transfer's. Null when none was given. */
+    reference?: boolean | number
+    /** The user, or the API client, that recorded it. */
+    recordedBy?: boolean | number
+    /** UTC+0 RFC3339 date and time it was recorded. */
+    createdAt?: boolean | number
+    /** The statement lines it paid, in the statement's order. */
+    lineIds?: boolean | number
+    /**
+     * UTC+0 RFC3339 date and time it was voided. Null while it stands. A voided
+     * payout pays nothing and its lines can be paid again.
+     */
+    voidedAt?: boolean | number
+    /** The user, or the API client, that voided it. Null while it stands. */
+    voidedBy?: boolean | number
+    /** Why it was voided. Null while it stands. */
+    voidReason?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -21425,6 +26508,17 @@ export interface SuggestionValueGenqlSelection{
 }
 
 
+/** A third-party bidding platform that an account can be linked to. */
+export interface SupportedAggregatorGenqlSelection{
+    /** The platform's id; pass it as aggregatorId to linkAggregatorToAccount. */
+    id?: boolean | number
+    /** The platform's name. */
+    name?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
 /**
  * Input for syncContent — reconcile content drift between an item and one of its sale
  * items in the given direction.
@@ -21436,7 +26530,7 @@ itemId: Scalars['String'],
 saleId: Scalars['String'],
 /** Direction of the sync. */
 direction: ContentSyncDirection,
-/** Public schema fields to copy. Empty copies all; other keys on the target are preserved. */
+/** Schema fields to copy. Private fields always promote; on refresh they copy only when the sale item ends up on the item's schemaId. Empty copies all; other keys on the target are preserved. */
 keys?: (Scalars['String'][] | null),
 /** Keys to delete from the target's schema_data, applied after the copy. */
 deleteKeys?: (Scalars['String'][] | null),
@@ -21477,7 +26571,7 @@ export interface SyncSchemaDataFromSaleItemInput {
 itemId: Scalars['String'],
 /** Sale of the source sale item. */
 saleId: Scalars['String'],
-/** Public schema fields to copy from the sale item. Empty copies all; other item keys are preserved. */
+/** Schema fields to copy from the sale item, private fields included. Empty copies all; other item keys are preserved. */
 keys?: (Scalars['String'][] | null),
 /** Keys to delete from the item's schema_data, applied after the copy. */
 deleteKeys?: (Scalars['String'][] | null)}
@@ -21487,7 +26581,7 @@ deleteKeys?: (Scalars['String'][] | null)}
 export interface SyncSchemaDataToProductVariantInput {
 /** Product variant to sync. */
 variantId: Scalars['String'],
-/** Public schema fields to copy from the linked item. Empty copies all; other variant keys are preserved. */
+/** Schema fields to copy from the linked item. Private fields copy only when the variant ends up on the item's schemaId. Empty copies all; other variant keys are preserved. */
 keys?: (Scalars['String'][] | null),
 /** Keys to delete from the variant's schema_data, applied after the copy. */
 deleteKeys?: (Scalars['String'][] | null),
@@ -21501,7 +26595,7 @@ export interface SyncSchemaDataToSaleItemInput {
 itemId: Scalars['String'],
 /** Sale of the target sale item. */
 saleId: Scalars['String'],
-/** Public schema fields to copy from the item. Empty copies all; other sale-item keys are preserved. */
+/** Schema fields to copy from the item. Private fields copy only when the sale item ends up on the item's schemaId. Empty copies all; other sale-item keys are preserved. */
 keys?: (Scalars['String'][] | null),
 /** Keys to delete from the sale item's schema_data, applied after the copy. */
 deleteKeys?: (Scalars['String'][] | null),
@@ -21565,7 +26659,10 @@ export interface TaxCodeGenqlSelection{
     name?: boolean | number
     /** How the code calculates tax and prints on invoices. Fixed once created. */
     application?: boolean | number
-    /** The rate in basis points: 2000 is 20%. */
+    /**
+     * The rate in basis points: 2000 is 20%. Always 0 for MARGIN, EXEMPT and
+     * OUTSIDE_SCOPE.
+     */
     rateBps?: boolean | number
     /** The first day the code is in force, as YYYY-MM-DD. */
     effectiveFrom?: boolean | number
@@ -21582,6 +26679,14 @@ export interface TaxCodeGenqlSelection{
     replaces?: TaxCodeGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
+}
+
+
+/** What setTaxCodes set. The member matches the scope given. */
+export interface TaxCodesSetGenqlSelection{
+    on_ItemTypeTaxCodesSet?:ItemTypeTaxCodesSetGenqlSelection,
+    on_ItemTaxCodesSet?:ItemTaxCodesSetGenqlSelection,
+    __typename?: boolean | number
 }
 
 
@@ -21730,6 +26835,25 @@ export interface TwilioNotificationIntegrationGenqlSelection{
     __scalar?: boolean | number
 }
 
+
+/** A UK bank account. */
+export interface UkBankAccountGenqlSelection{
+    /** 8-digit account number. */
+    accountNumber?: boolean | number
+    /** 6-digit sort code. */
+    sortCode?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** A UK bank account. */
+export interface UkBankAccountInput {
+/** 8-digit account number. */
+accountNumber: Scalars['String'],
+/** 6-digit sort code. */
+sortCode: Scalars['String']}
+
 export interface UnblockUserInput {
 /** User ID */
 userId: Scalars['String']}
@@ -21789,7 +26913,14 @@ defaultStartBidPercentage?: (Scalars['Float'] | null),
  * https://www.example.com/auction/{saleSlug}. Must be an https URL using
  * {saleSlug} or {saleId}. Null or an empty string leaves it unchanged.
  */
-saleUrlTemplate?: (Scalars['String'] | null)}
+saleUrlTemplate?: (Scalars['String'] | null),
+/**
+ * Template for item page links on the organisation's own website, e.g.
+ * https://www.example.com/auction/{saleSlug}/lots/{itemSlug}. Must be an https URL
+ * using {itemSlug}, {itemId} or {itemNumber}, and may also use {saleSlug} or {saleId}.
+ * Null or an empty string leaves it unchanged.
+ */
+itemUrlTemplate?: (Scalars['String'] | null)}
 
 
 /** Input to update an Action Hook subscription. */
@@ -21810,6 +26941,46 @@ lastName?: (Scalars['String'] | null),
 email?: (Scalars['String'] | null),
 /** New referral token. Must remain unique within the account. */
 token?: (Scalars['String'] | null)}
+
+
+/**
+ * Input for replacing an aggregator fee's settings. Every setting below is
+ * replaced, except the codes, which are kept when omitted. The status and the
+ * bands are changed with their own mutations.
+ */
+export interface UpdateAggregatorFeeInput {aggregatorFeeId: Scalars['ID'],
+/** Name shown to buyers on the order and invoice. */
+label: Scalars['String'],calculationType: AggregatorFeeCalculationType,
+/** In minor currency units. 0 means no floor. */
+minimum: Scalars['Int'],
+/** In minor currency units. 0 means no cap. */
+maximum: Scalars['Int'],
+/**
+ * Accounting code for the fee. Omit to keep the current one, or pass an
+ * empty string to remove it.
+ */
+accountCodeId?: (Scalars['ID'] | null),
+/**
+ * Tax code for the fee. Omit to keep it, or pass an empty string to remove
+ * it. IMPORT and MARGIN codes are refused. Requires WRITE_TAX.
+ */
+taxCodeId?: (Scalars['ID'] | null),vatExemptFollowsBuyer: Scalars['Boolean']}
+
+
+/** New AI assistant settings for the account. */
+export interface UpdateAiAssistantSettingsInput {
+/**
+ * Turns changes by AI assistants on or off. Turning it on records the signed-in user and the time;
+ * turning it on while it is already on keeps the first record. Turning it off clears both, and every
+ * connected assistant becomes read-only within a minute.
+ */
+mcpWriteEnabled: Scalars['Boolean']}
+
+export interface UpdateAiAssistantSettingsPayloadGenqlSelection{
+    aiAssistant?: AiAssistantSettingsGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
 
 
 /**
@@ -21920,6 +27091,33 @@ accountCodeId?: (Scalars['ID'] | null)}
 
 
 /**
+ * Changes to an existing ATG integration. Every field is optional and only the ones
+ * given are changed. There is no way to unset a field.
+ */
+export interface UpdateAtgAggregatorIntegrationInput {
+/** Platform code sales are listed under. */
+platformCode?: (Scalars['String'] | null),
+/** Category new items are listed in. */
+defaultCategoryName?: (Scalars['String'] | null),
+/** Increment set used for listed sales. See `atgIncrementSets`. */
+incrementSetId?: (Scalars['String'] | null),
+/** Listing type for timed sales. */
+timedListingType?: (Scalars['String'] | null),
+/** Listing type for live sales. */
+liveListingType?: (Scalars['String'] | null),
+/** ISO 3166-1 alpha-2 country code used when a sale has no location. */
+defaultCountryCode?: (Scalars['String'] | null),
+/** IANA timezone name used when a sale has no timezone, for example `Europe/London`. */
+defaultTimezone?: (Scalars['String'] | null),
+/** Whether item reserves are sent to the platform. */
+sendReserve?: (Scalars['Boolean'] | null),
+/** VAT rate on the hammer price, in percent. */
+vatRate?: (Scalars['Float'] | null),
+/** VAT rate on the buyer's premium, in percent. */
+buyersPremiumVatRate?: (Scalars['Float'] | null)}
+
+
+/**
  * Input for changing a premium's settings. Only the fields given change. The
  * bands and the status are changed with their own mutations.
  */
@@ -21944,8 +27142,9 @@ externalId?: (Scalars['String'] | null),
 accountCodeId?: (Scalars['ID'] | null),
 /**
  * Tax code for the premium. Omit to keep it, or pass an empty string to remove
- * it. IMPORT codes are refused: import VAT applies to the hammer only.
- * Requires WRITE_TAX.
+ * it. IMPORT and MARGIN codes are refused: import VAT applies to the hammer
+ * only and a margin code only marks the lot as under the scheme. Requires
+ * WRITE_TAX.
  */
 taxCodeId?: (Scalars['ID'] | null)}
 
@@ -21972,8 +27171,9 @@ outcomes: ChargeOutcome[],calculationType: ChargeCalculationType,minimum?: (Scal
 accountCodeId?: (Scalars['ID'] | null),
 /**
  * Tax code for the charge. Omit to keep it, or pass an empty string to remove
- * it. IMPORT codes are refused: import VAT applies to the hammer only.
- * Requires WRITE_TAX.
+ * it. IMPORT and MARGIN codes are refused: import VAT applies to the hammer
+ * only and a margin code only marks the lot as under the scheme. Requires
+ * WRITE_TAX.
  */
 taxCodeId?: (Scalars['ID'] | null)}
 
@@ -21984,7 +27184,7 @@ reason?: (Scalars['String'] | null)}
 
 /**
  * Replaces the whole consignment record: a field left out is cleared, except
- * `reportSeparately`, which is kept when left out.
+ * `reportSeparately` and `holdStatementsOnCreate`, which are kept when left out.
  */
 export interface UpdateConsignmentInput {consignmentId: Scalars['String'],
 /** Optional consignment name. Omitted or null stores an empty name. */
@@ -21999,7 +27199,13 @@ externalId?: (Scalars['String'] | null),feeRules: ConsignmentFeeRuleInput[],
  * When true, the consignment gets its own sale advice instead of joining its main
  * consignor's combined advice for the sale. Omitted or null keeps the current value.
  */
-reportSeparately?: (Scalars['Boolean'] | null)}
+reportSeparately?: (Scalars['Boolean'] | null),
+/**
+ * When true, a statement that receives one of this consignment's items is put on
+ * hold, once per statement; a later release by hand is kept.
+ * Omitted or null keeps the current value.
+ */
+holdStatementsOnCreate?: (Scalars['Boolean'] | null)}
 
 
 /**
@@ -22016,7 +27222,10 @@ yearFrom?: (Scalars['String'] | null),
 yearTo?: (Scalars['String'] | null),
 /** Nationality of the creator, as free text. Surrounding whitespace is trimmed; empty string clears the value. */
 nationality?: (Scalars['String'] | null),
-/** Biography as rich-text HTML, at most 20 KB. Disallowed markup is removed; empty string clears the value. */
+/**
+ * Biography as rich-text HTML, at most 20 KB, also measured after special characters
+ * such as & and quotes are escaped. Disallowed markup is removed; empty string clears the value.
+ */
 biography?: (Scalars['String'] | null)}
 
 
@@ -22076,14 +27285,43 @@ tags?: (Scalars['String'][] | null),
 specifications?: (ItemSpecificationsInput | null),valuationAmount?: (Scalars['Int'] | null),valuationCurrency?: (Scalars['String'] | null),
 /** Location of the item */
 location?: (Scalars['String'] | null),
-/** Also copy this item's public content onto its sale items, except those in PROCESSING or CLOSED sales. Absent runs no sync. */
+/** Also copy this item's content onto its sale items, except those in PROCESSING or CLOSED sales; private fields reach only sale items on the item's schemaId. Absent runs no sync. */
 syncContentToActiveSaleItems?: (Scalars['Boolean'] | null),
 /** Kratos identity ID of the staff member to assign as lead. Send empty string to clear. */
 staffLeadUserId?: (Scalars['String'] | null),
-/** CITES licence number. Send empty string to clear. */
+/**
+ * CITES licence number, trimmed; an empty string clears it. A number is saved on the
+ * house's CITES requirement, which is created if missing; the save fails if another
+ * requirement uses the name CITES. If the number cannot be saved, the item is not updated.
+ */
 citesLicenceNumber?: (Scalars['String'] | null)}
 
 export interface UpdateItemNumbersInput {saleId: Scalars['String'],itemNumberChanges: ItemNumberChangeInput[]}
+
+
+/**
+ * Replaces every editable field of an item requirement. Values are trimmed before
+ * they are checked and saved.
+ */
+export interface UpdateItemRequirementInput {id: Scalars['String'],
+/**
+ * The modified value from your last read of the requirement. The update is
+ * refused if the requirement changed since then.
+ */
+expectedModified: Scalars['String'],
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** What the requirement is for. Null or omitted removes the purpose. */
+purpose?: (ItemRequirementPurpose | null),
+/** Up to 16 characters. An empty string clears the glyph. */
+glyph: Scalars['String'],
+/** Up to 2000 characters. An empty string clears the display text. */
+displayText: Scalars['String'],visibility: ItemRequirementVisibility,
+/**
+ * The full list of variables, at most 5. A variable left out is removed.
+ * A CITES requirement must keep its Licence number variable: send it back with its id.
+ */
+variables: ItemRequirementVariableInput[]}
 
 
 /**
@@ -22162,7 +27400,14 @@ export interface UpdateOrderLineFeeInput {
 /** Fee description */
 description: Scalars['String'],
 /** Fee amount in minor currency unit */
-amount: Scalars['Int']}
+amount: Scalars['Int'],
+/**
+ * Set to charge this fee from one of the account's enabled buyer's premiums, in
+ * the order's currency. Required on every fee of a line with no item, and not
+ * allowed on a line with an item or when creating an order. The amount is the
+ * one given and `description` is the charge's name.
+ */
+buyerPremiumId?: (Scalars['ID'] | null)}
 
 export interface UpdateOrderLineInput {id: Scalars['ID'],orderId: Scalars['ID'],amount?: (Scalars['Int'] | null),description?: (Scalars['String'] | null),fees?: (UpdateOrderLineFeeInput[] | null)}
 
@@ -22402,6 +27647,42 @@ accountNotificationEmail?: (Scalars['String'] | null),
 timezone?: (Scalars['String'] | null)}
 
 
+/**
+ * Replaces every editable field of a shipping profile. A limit or default weight that is
+ * null or omitted is removed. The currency cannot be changed.
+ */
+export interface UpdateShippingProfileInput {id: Scalars['ID'],
+/**
+ * The modified value from your last read of the profile. Must equal the modified value
+ * last read; a stale value is refused.
+ */
+expectedModified: Scalars['String'],
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** Positive, at most maxWeightGrams when that is set. */
+defaultWeightGrams?: (Scalars['Int'] | null),
+/** Positive. */
+maxWeightGrams?: (Scalars['Int'] | null),
+/** Zero or more, in minor units of the profile's currency. */
+maxValue?: (Scalars['Int'] | null)}
+
+
+/**
+ * Replaces the name and the full set of countries of a shipping zone. Countries left out
+ * are removed from the zone.
+ */
+export interface UpdateShippingZoneInput {id: Scalars['ID'],
+/**
+ * The modified value from your last read of the zone. Must equal the modified value
+ * last read; a stale value is refused.
+ */
+expectedModified: Scalars['String'],
+/** Up to 100 characters. */
+name: Scalars['String'],
+/** Countries already in another zone of the account are refused. */
+countries: Country[]}
+
+
 /** Replaces the whole site record: a field left out is cleared. */
 export interface UpdateSiteInput {siteId: Scalars['String'],name: Scalars['String'],addressLine1?: (Scalars['String'] | null),addressLine2?: (Scalars['String'] | null),addressCity?: (Scalars['String'] | null),addressPostalCode?: (Scalars['String'] | null),addressCountryIso?: (Scalars['String'] | null),addressState?: (Scalars['String'] | null),phone?: (Scalars['String'] | null),email?: (Scalars['String'] | null),openingHours?: (Scalars['String'] | null),collectionInstructions?: (Scalars['String'] | null),appointmentRequired?: Scalars['Boolean'],
 /**
@@ -22438,7 +27719,13 @@ isPhoneClerk?: (Scalars['Boolean'] | null),
  * Free-text notes about the staff member as a phone clerk. Surrounding whitespace is
  * trimmed; at most 2,000 characters. An empty string clears them.
  */
-phoneClerkNotes?: (Scalars['String'] | null)}
+phoneClerkNotes?: (Scalars['String'] | null),
+/**
+ * Biography as rich-text HTML, at most 20 KB, also measured after special characters
+ * such as & and quotes are escaped. Disallowed markup is removed; an empty
+ * string clears it.
+ */
+biography?: (Scalars['String'] | null)}
 
 
 /** Fields to change on a live stream channel. Omitted fields are kept; at least one must be set. */
@@ -22568,7 +27855,7 @@ clientLeadId?: (Scalars['String'] | null),
 marketingConsent?: (MarketingConsentInput | null),
 /**
  * Consignor payout bank details (optional). Absent leaves them unchanged; when
- * provided, all three fields are required and replace the stored set.
+ * provided, they replace the stored set. See BankDetailsInput.
  */
 bankDetails?: (BankDetailsInput | null),
 /**
@@ -22636,8 +27923,9 @@ regime: TaxRegime,
 /** Omit to leave it unset. */
 defaultHammerTaxCodeId?: (Scalars['ID'] | null),
 /**
- * IMPORT codes are refused: import VAT applies to the hammer only. Omit to
- * leave it unset.
+ * IMPORT and MARGIN codes are refused: import VAT applies to the hammer only
+ * and a margin code only marks the lot as under the scheme. Omit to leave it
+ * unset.
  */
 defaultChargeTaxCodeId?: (Scalars['ID'] | null)}
 
@@ -22703,8 +27991,8 @@ export interface UserGenqlSelection{
      */
     clientNumber?: boolean | number
     /**
-     * The charges that apply to lots bought by this user, already restated for
-     * them. Falls back to the account when this user does not restate one;
+     * The charges that apply to lots this user consigns as the main consignor,
+     * already restated for them. Falls back to the account when this user does not restate one;
      * `appliesAt` on each says which level supplied the values.
      */
     charges?: (ChargeConnectionGenqlSelection & { __args?: {first?: (Scalars['Int'] | null), after?: (Scalars['String'] | null), options?: (ChargeOptions | null)} })
@@ -22893,6 +28181,8 @@ export interface UserInfoGenqlSelection{
      * is created. Null while the client has not been numbered.
      */
     clientNumber?: boolean | number
+    /** Whether the client is blocked from bidding. Null when unknown, as for bidders who sign in with Basta. */
+    blocked?: boolean | number
     /** Attribution channel id the client came in through. Null when unset. */
     attributionChannelId?: boolean | number
     /** Attribution source id the client came in through. Null when unset. */
@@ -22923,8 +28213,8 @@ export interface UserInfoGenqlSelection{
     /** Primary Shipping address */
     shippingAddress?: MailingAddressGenqlSelection
     /**
-     * Payment methods the user has on file. Currently contains the user's default
-     * payment method only, and is empty when the user has none.
+     * Cards the user has saved for this account, the default first. Expired cards are
+     * included. Empty when the user has none.
      */
     paymentMethods?: PaymentMethodGenqlSelection
     /**
@@ -23094,6 +28384,15 @@ export interface UserStripePaymentProviderSessionGenqlSelection{
 }
 
 
+/** A client a tag mutation could not change. */
+export interface UserTagFailureGenqlSelection{
+    userId?: boolean | number
+    reason?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
 /**
  * A signed jwt token from Basta that is inteded to authenticate a
  * single user for a websocket connection to get updates based on user context.
@@ -23136,9 +28435,22 @@ export interface ValuationRequestGenqlSelection{
     /** Short reference for the request, the first 8 characters of its id in upper case. */
     reference?: boolean | number
     status?: boolean | number
+    /** The submitter's full name. When firstName and lastName were given, the two joined by a space. */
     contactName?: boolean | number
+    /** Null when the submitter gave only a full name. */
+    contactFirstName?: boolean | number
+    /** Null when the submitter gave only a full name. */
+    contactLastName?: boolean | number
     contactEmail?: boolean | number
     contactPhone?: boolean | number
+    contactPostCode?: boolean | number
+    /** Where the submitter said they heard of the house. Null when they did not say. */
+    source?: ValuationRequestSourceGenqlSelection
+    /**
+     * The client's internal user id when the request was sent while logged in to the house's website.
+     * Null otherwise.
+     */
+    clientUserId?: boolean | number
     /** The items to value, 1 to 10, in the order the submitter gave them. */
     items?: ValuationRequestItemGenqlSelection
     /** The staff member handling the request. Null when unassigned. */
@@ -23190,6 +28502,8 @@ unassigned?: (Scalars['Boolean'] | null)}
 
 /** One item in a valuation request. */
 export interface ValuationRequestItemGenqlSelection{
+    /** The submitter's short name for the item. Null for requests sent before items had titles. */
+    title?: boolean | number
     /** The item type chosen for this item. Null when none was chosen or it was deleted since. */
     itemType?: ItemTypeGenqlSelection
     /** Name of the item type when the request was submitted. */
@@ -23212,6 +28526,17 @@ export interface ValuationRequestSettingsGenqlSelection{
     requiredPhotoCount?: boolean | number
     /** Addresses emailed when a request is submitted. */
     recipientEmails?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+
+/** Where a valuation request's submitter heard of the house. */
+export interface ValuationRequestSourceGenqlSelection{
+    /** The attribution source's id. The source may have been deleted since. */
+    id?: boolean | number
+    /** The source's name when the request was submitted. */
+    name?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -23241,6 +28566,15 @@ export interface VideoGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+
+/** Input for voiding a statement payout. */
+export interface VoidStatementPayoutInput {
+/**
+ * Why, up to 1000 characters. Leading and trailing spaces are dropped, and it
+ * must not be empty.
+ */
+reason: Scalars['String']}
 
 
 /** A signed-day offset for one dimension cell of a workflow date row. */
@@ -23380,6 +28714,30 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const AddItemsToSaleFailure_possibleTypes: string[] = ['AddItemsToSaleFailure']
+    export const isAddItemsToSaleFailure = (obj?: { __typename?: any } | null): obj is AddItemsToSaleFailure => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAddItemsToSaleFailure"')
+      return AddItemsToSaleFailure_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AddItemsToSalePayload_possibleTypes: string[] = ['AddItemsToSalePayload']
+    export const isAddItemsToSalePayload = (obj?: { __typename?: any } | null): obj is AddItemsToSalePayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAddItemsToSalePayload"')
+      return AddItemsToSalePayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AddTagToUsersPayload_possibleTypes: string[] = ['AddTagToUsersPayload']
+    export const isAddTagToUsersPayload = (obj?: { __typename?: any } | null): obj is AddTagToUsersPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAddTagToUsersPayload"')
+      return AddTagToUsersPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const Affiliate_possibleTypes: string[] = ['Affiliate']
     export const isAffiliate = (obj?: { __typename?: any } | null): obj is Affiliate => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAffiliate"')
@@ -23432,6 +28790,126 @@ export interface WorkflowSettingsGenqlSelection{
     export const isAggregator = (obj?: { __typename?: any } | null): obj is Aggregator => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAggregator"')
       return Aggregator_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorFee_possibleTypes: string[] = ['AggregatorFee']
+    export const isAggregatorFee = (obj?: { __typename?: any } | null): obj is AggregatorFee => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorFee"')
+      return AggregatorFee_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorFeeScope_possibleTypes: string[] = ['AggregatorFeeScope']
+    export const isAggregatorFeeScope = (obj?: { __typename?: any } | null): obj is AggregatorFeeScope => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorFeeScope"')
+      return AggregatorFeeScope_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorFeeScopeOverride_possibleTypes: string[] = ['AggregatorFeeScopeOverride']
+    export const isAggregatorFeeScopeOverride = (obj?: { __typename?: any } | null): obj is AggregatorFeeScopeOverride => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorFeeScopeOverride"')
+      return AggregatorFeeScopeOverride_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorIncrementSet_possibleTypes: string[] = ['AggregatorIncrementSet']
+    export const isAggregatorIncrementSet = (obj?: { __typename?: any } | null): obj is AggregatorIncrementSet => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorIncrementSet"')
+      return AggregatorIncrementSet_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorIntegration_possibleTypes: string[] = ['AtgAggregatorIntegration']
+    export const isAggregatorIntegration = (obj?: { __typename?: any } | null): obj is AggregatorIntegration => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorIntegration"')
+      return AggregatorIntegration_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorIntegrations_possibleTypes: string[] = ['AggregatorIntegrations']
+    export const isAggregatorIntegrations = (obj?: { __typename?: any } | null): obj is AggregatorIntegrations => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorIntegrations"')
+      return AggregatorIntegrations_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorItemResult_possibleTypes: string[] = ['AggregatorItemResult']
+    export const isAggregatorItemResult = (obj?: { __typename?: any } | null): obj is AggregatorItemResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorItemResult"')
+      return AggregatorItemResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorItemSync_possibleTypes: string[] = ['AggregatorItemSync']
+    export const isAggregatorItemSync = (obj?: { __typename?: any } | null): obj is AggregatorItemSync => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorItemSync"')
+      return AggregatorItemSync_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorItemSyncCounts_possibleTypes: string[] = ['AggregatorItemSyncCounts']
+    export const isAggregatorItemSyncCounts = (obj?: { __typename?: any } | null): obj is AggregatorItemSyncCounts => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorItemSyncCounts"')
+      return AggregatorItemSyncCounts_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorSaleResults_possibleTypes: string[] = ['AggregatorSaleResults']
+    export const isAggregatorSaleResults = (obj?: { __typename?: any } | null): obj is AggregatorSaleResults => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorSaleResults"')
+      return AggregatorSaleResults_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorSaleSync_possibleTypes: string[] = ['AggregatorSaleSync']
+    export const isAggregatorSaleSync = (obj?: { __typename?: any } | null): obj is AggregatorSaleSync => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorSaleSync"')
+      return AggregatorSaleSync_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorSaleWinner_possibleTypes: string[] = ['AggregatorSaleWinner']
+    export const isAggregatorSaleWinner = (obj?: { __typename?: any } | null): obj is AggregatorSaleWinner => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorSaleWinner"')
+      return AggregatorSaleWinner_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorSyncError_possibleTypes: string[] = ['AggregatorSyncError']
+    export const isAggregatorSyncError = (obj?: { __typename?: any } | null): obj is AggregatorSyncError => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorSyncError"')
+      return AggregatorSyncError_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AggregatorSyncIssue_possibleTypes: string[] = ['AggregatorSyncIssue']
+    export const isAggregatorSyncIssue = (obj?: { __typename?: any } | null): obj is AggregatorSyncIssue => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAggregatorSyncIssue"')
+      return AggregatorSyncIssue_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AiAssistantSettings_possibleTypes: string[] = ['AiAssistantSettings']
+    export const isAiAssistantSettings = (obj?: { __typename?: any } | null): obj is AiAssistantSettings => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAiAssistantSettings"')
+      return AiAssistantSettings_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -23716,6 +29194,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const AtgAggregatorIntegration_possibleTypes: string[] = ['AtgAggregatorIntegration']
+    export const isAtgAggregatorIntegration = (obj?: { __typename?: any } | null): obj is AtgAggregatorIntegration => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAtgAggregatorIntegration"')
+      return AtgAggregatorIntegration_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const AttributeSuggestion_possibleTypes: string[] = ['AttributeSuggestion']
     export const isAttributeSuggestion = (obj?: { __typename?: any } | null): obj is AttributeSuggestion => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAttributeSuggestion"')
@@ -23748,6 +29234,22 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const AuctionNotice_possibleTypes: string[] = ['AuctionNotice']
+    export const isAuctionNotice = (obj?: { __typename?: any } | null): obj is AuctionNotice => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAuctionNotice"')
+      return AuctionNotice_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const AuctionNotices_possibleTypes: string[] = ['AuctionNotices']
+    export const isAuctionNotices = (obj?: { __typename?: any } | null): obj is AuctionNotices => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isAuctionNotices"')
+      return AuctionNotices_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const AuctionSymbol_possibleTypes: string[] = ['AuctionSymbol']
     export const isAuctionSymbol = (obj?: { __typename?: any } | null): obj is AuctionSymbol => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAuctionSymbol"')
@@ -23760,6 +29262,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isAuthor = (obj?: { __typename?: any } | null): obj is Author => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isAuthor"')
       return Author_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const BankAccount_possibleTypes: string[] = ['UkBankAccount','IbanBankAccount']
+    export const isBankAccount = (obj?: { __typename?: any } | null): obj is BankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isBankAccount"')
+      return BankAccount_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24020,6 +29530,22 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const ChangeItemTypeFailure_possibleTypes: string[] = ['ChangeItemTypeFailure']
+    export const isChangeItemTypeFailure = (obj?: { __typename?: any } | null): obj is ChangeItemTypeFailure => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isChangeItemTypeFailure"')
+      return ChangeItemTypeFailure_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ChangeItemTypesPayload_possibleTypes: string[] = ['ChangeItemTypesPayload']
+    export const isChangeItemTypesPayload = (obj?: { __typename?: any } | null): obj is ChangeItemTypesPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isChangeItemTypesPayload"')
+      return ChangeItemTypesPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const Charge_possibleTypes: string[] = ['Charge']
     export const isCharge = (obj?: { __typename?: any } | null): obj is Charge => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isCharge"')
@@ -24052,10 +29578,42 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const ClearItemShippingProfilesPayload_possibleTypes: string[] = ['ClearItemShippingProfilesPayload']
+    export const isClearItemShippingProfilesPayload = (obj?: { __typename?: any } | null): obj is ClearItemShippingProfilesPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isClearItemShippingProfilesPayload"')
+      return ClearItemShippingProfilesPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ClearItemSiteLocationsPayload_possibleTypes: string[] = ['ClearItemSiteLocationsPayload']
+    export const isClearItemSiteLocationsPayload = (obj?: { __typename?: any } | null): obj is ClearItemSiteLocationsPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isClearItemSiteLocationsPayload"')
+      return ClearItemSiteLocationsPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ClearItemStaffLeadsPayload_possibleTypes: string[] = ['ClearItemStaffLeadsPayload']
+    export const isClearItemStaffLeadsPayload = (obj?: { __typename?: any } | null): obj is ClearItemStaffLeadsPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isClearItemStaffLeadsPayload"')
+      return ClearItemStaffLeadsPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const ClearItemsAppraisalPayload_possibleTypes: string[] = ['ClearItemsAppraisalPayload']
     export const isClearItemsAppraisalPayload = (obj?: { __typename?: any } | null): obj is ClearItemsAppraisalPayload => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isClearItemsAppraisalPayload"')
       return ClearItemsAppraisalPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ClearUsersClientLeadPayload_possibleTypes: string[] = ['ClearUsersClientLeadPayload']
+    export const isClearUsersClientLeadPayload = (obj?: { __typename?: any } | null): obj is ClearUsersClientLeadPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isClearUsersClientLeadPayload"')
+      return ClearUsersClientLeadPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24120,6 +29678,22 @@ export interface WorkflowSettingsGenqlSelection{
     export const isConditionReportRequestMessage = (obj?: { __typename?: any } | null): obj is ConditionReportRequestMessage => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isConditionReportRequestMessage"')
       return ConditionReportRequestMessage_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ConditionReportRequestReply_possibleTypes: string[] = ['ConditionReportRequestReply']
+    export const isConditionReportRequestReply = (obj?: { __typename?: any } | null): obj is ConditionReportRequestReply => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isConditionReportRequestReply"')
+      return ConditionReportRequestReply_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ConditionReportRequestStaffMember_possibleTypes: string[] = ['ConditionReportRequestStaffMember']
+    export const isConditionReportRequestStaffMember = (obj?: { __typename?: any } | null): obj is ConditionReportRequestStaffMember => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isConditionReportRequestStaffMember"')
+      return ConditionReportRequestStaffMember_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24304,6 +29878,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isCourier = (obj?: { __typename?: any } | null): obj is Courier => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isCourier"')
       return Courier_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const CreateConditionReportRequestPayload_possibleTypes: string[] = ['CreateConditionReportRequestPayload']
+    export const isCreateConditionReportRequestPayload = (obj?: { __typename?: any } | null): obj is CreateConditionReportRequestPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isCreateConditionReportRequestPayload"')
+      return CreateConditionReportRequestPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24580,6 +30162,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const GeneratePostsaleAdvicesResult_possibleTypes: string[] = ['GeneratePostsaleAdvicesResult']
+    export const isGeneratePostsaleAdvicesResult = (obj?: { __typename?: any } | null): obj is GeneratePostsaleAdvicesResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isGeneratePostsaleAdvicesResult"')
+      return GeneratePostsaleAdvicesResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const GeneratePresaleAdvicesResult_possibleTypes: string[] = ['GeneratePresaleAdvicesResult']
     export const isGeneratePresaleAdvicesResult = (obj?: { __typename?: any } | null): obj is GeneratePresaleAdvicesResult => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isGeneratePresaleAdvicesResult"')
@@ -24644,6 +30234,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const IbanBankAccount_possibleTypes: string[] = ['IbanBankAccount']
+    export const isIbanBankAccount = (obj?: { __typename?: any } | null): obj is IbanBankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isIbanBankAccount"')
+      return IbanBankAccount_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const IdentityVerificationProvider_possibleTypes: string[] = ['StripeIdentityProviderSettings']
     export const isIdentityVerificationProvider = (obj?: { __typename?: any } | null): obj is IdentityVerificationProvider => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isIdentityVerificationProvider"')
@@ -24696,6 +30294,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isInvoice = (obj?: { __typename?: any } | null): obj is Invoice => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isInvoice"')
       return Invoice_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const InvoiceBanner_possibleTypes: string[] = ['InvoiceBanner']
+    export const isInvoiceBanner = (obj?: { __typename?: any } | null): obj is InvoiceBanner => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isInvoiceBanner"')
+      return InvoiceBanner_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24884,6 +30490,38 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const ItemRequirement_possibleTypes: string[] = ['ItemRequirement']
+    export const isItemRequirement = (obj?: { __typename?: any } | null): obj is ItemRequirement => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirement"')
+      return ItemRequirement_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemRequirementAssignment_possibleTypes: string[] = ['ItemRequirementAssignment']
+    export const isItemRequirementAssignment = (obj?: { __typename?: any } | null): obj is ItemRequirementAssignment => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirementAssignment"')
+      return ItemRequirementAssignment_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemRequirementValue_possibleTypes: string[] = ['ItemRequirementValue']
+    export const isItemRequirementValue = (obj?: { __typename?: any } | null): obj is ItemRequirementValue => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirementValue"')
+      return ItemRequirementValue_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemRequirementVariable_possibleTypes: string[] = ['ItemRequirementVariable']
+    export const isItemRequirementVariable = (obj?: { __typename?: any } | null): obj is ItemRequirementVariable => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemRequirementVariable"')
+      return ItemRequirementVariable_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const ItemSchema_possibleTypes: string[] = ['ItemSchema']
     export const isItemSchema = (obj?: { __typename?: any } | null): obj is ItemSchema => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isItemSchema"')
@@ -24908,6 +30546,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const ItemTaxCodesSet_possibleTypes: string[] = ['ItemTaxCodesSet']
+    export const isItemTaxCodesSet = (obj?: { __typename?: any } | null): obj is ItemTaxCodesSet => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemTaxCodesSet"')
+      return ItemTaxCodesSet_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const ItemType_possibleTypes: string[] = ['ItemType']
     export const isItemType = (obj?: { __typename?: any } | null): obj is ItemType => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isItemType"')
@@ -24920,6 +30566,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isItemTypeEdge = (obj?: { __typename?: any } | null): obj is ItemTypeEdge => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isItemTypeEdge"')
       return ItemTypeEdge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ItemTypeTaxCodesSet_possibleTypes: string[] = ['ItemTypeTaxCodesSet']
+    export const isItemTypeTaxCodesSet = (obj?: { __typename?: any } | null): obj is ItemTypeTaxCodesSet => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isItemTypeTaxCodesSet"')
+      return ItemTypeTaxCodesSet_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -24952,6 +30606,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isItemsEdge = (obj?: { __typename?: any } | null): obj is ItemsEdge => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isItemsEdge"')
       return ItemsEdge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const LadderBand_possibleTypes: string[] = ['LadderBand']
+    export const isLadderBand = (obj?: { __typename?: any } | null): obj is LadderBand => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isLadderBand"')
+      return LadderBand_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -25444,6 +31106,46 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const PostsaleAdvice_possibleTypes: string[] = ['PostsaleAdvice']
+    export const isPostsaleAdvice = (obj?: { __typename?: any } | null): obj is PostsaleAdvice => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isPostsaleAdvice"')
+      return PostsaleAdvice_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const PostsaleAdviceList_possibleTypes: string[] = ['PostsaleAdviceList']
+    export const isPostsaleAdviceList = (obj?: { __typename?: any } | null): obj is PostsaleAdviceList => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isPostsaleAdviceList"')
+      return PostsaleAdviceList_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const PostsaleAdviceSendResult_possibleTypes: string[] = ['PostsaleAdviceSendResult']
+    export const isPostsaleAdviceSendResult = (obj?: { __typename?: any } | null): obj is PostsaleAdviceSendResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isPostsaleAdviceSendResult"')
+      return PostsaleAdviceSendResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const PostsaleAdvicesConnection_possibleTypes: string[] = ['PostsaleAdvicesConnection']
+    export const isPostsaleAdvicesConnection = (obj?: { __typename?: any } | null): obj is PostsaleAdvicesConnection => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isPostsaleAdvicesConnection"')
+      return PostsaleAdvicesConnection_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const PostsaleAdvicesEdge_possibleTypes: string[] = ['PostsaleAdvicesEdge']
+    export const isPostsaleAdvicesEdge = (obj?: { __typename?: any } | null): obj is PostsaleAdvicesEdge => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isPostsaleAdvicesEdge"')
+      return PostsaleAdvicesEdge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const PresaleAdvice_possibleTypes: string[] = ['PresaleAdvice']
     export const isPresaleAdvice = (obj?: { __typename?: any } | null): obj is PresaleAdvice => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isPresaleAdvice"')
@@ -25580,10 +31282,42 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const RecalculateOrdersResult_possibleTypes: string[] = ['RecalculateOrdersResult']
+    export const isRecalculateOrdersResult = (obj?: { __typename?: any } | null): obj is RecalculateOrdersResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isRecalculateOrdersResult"')
+      return RecalculateOrdersResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const RecalculateProblem_possibleTypes: string[] = ['RecalculateProblem']
+    export const isRecalculateProblem = (obj?: { __typename?: any } | null): obj is RecalculateProblem => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isRecalculateProblem"')
+      return RecalculateProblem_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const RelatedParty_possibleTypes: string[] = ['RelatedParty']
     export const isRelatedParty = (obj?: { __typename?: any } | null): obj is RelatedParty => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isRelatedParty"')
       return RelatedParty_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const RemoveTagFromUsersPayload_possibleTypes: string[] = ['RemoveTagFromUsersPayload']
+    export const isRemoveTagFromUsersPayload = (obj?: { __typename?: any } | null): obj is RemoveTagFromUsersPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isRemoveTagFromUsersPayload"')
+      return RemoveTagFromUsersPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const RemoveUserPaymentMethodPayload_possibleTypes: string[] = ['RemoveUserPaymentMethodPayload']
+    export const isRemoveUserPaymentMethodPayload = (obj?: { __typename?: any } | null): obj is RemoveUserPaymentMethodPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isRemoveUserPaymentMethodPayload"')
+      return RemoveUserPaymentMethodPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -25664,6 +31398,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isSaleItem = (obj?: { __typename?: any } | null): obj is SaleItem => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSaleItem"')
       return SaleItem_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SaleItemAmendment_possibleTypes: string[] = ['SaleItemAmendment']
+    export const isSaleItemAmendment = (obj?: { __typename?: any } | null): obj is SaleItemAmendment => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSaleItemAmendment"')
+      return SaleItemAmendment_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26140,7 +31882,7 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
-    const SearchResultItem_possibleTypes: string[] = ['User','SaleRegistration','SaleItem','SaleBanner','Item','Offer','Image','Video','Document','Activity','ConsignmentBanner','AppraisalBanner']
+    const SearchResultItem_possibleTypes: string[] = ['User','SaleRegistration','SaleItem','SaleBanner','Item','Offer','Image','Video','Document','Activity','ConsignmentBanner','AppraisalBanner','InvoiceBanner']
     export const isSearchResultItem = (obj?: { __typename?: any } | null): obj is SearchResultItem => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSearchResultItem"')
       return SearchResultItem_possibleTypes.includes(obj.__typename)
@@ -26196,6 +31938,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const SendPostsaleAdvicesResult_possibleTypes: string[] = ['SendPostsaleAdvicesResult']
+    export const isSendPostsaleAdvicesResult = (obj?: { __typename?: any } | null): obj is SendPostsaleAdvicesResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSendPostsaleAdvicesResult"')
+      return SendPostsaleAdvicesResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const SendPresaleAdvicesResult_possibleTypes: string[] = ['SendPresaleAdvicesResult']
     export const isSendPresaleAdvicesResult = (obj?: { __typename?: any } | null): obj is SendPresaleAdvicesResult => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSendPresaleAdvicesResult"')
@@ -26208,6 +31958,46 @@ export interface WorkflowSettingsGenqlSelection{
     export const isSetCataloguingWorkflowStatusPayload = (obj?: { __typename?: any } | null): obj is SetCataloguingWorkflowStatusPayload => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSetCataloguingWorkflowStatusPayload"')
       return SetCataloguingWorkflowStatusPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetCataloguingWorkflowStatusesPayload_possibleTypes: string[] = ['SetCataloguingWorkflowStatusesPayload']
+    export const isSetCataloguingWorkflowStatusesPayload = (obj?: { __typename?: any } | null): obj is SetCataloguingWorkflowStatusesPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetCataloguingWorkflowStatusesPayload"')
+      return SetCataloguingWorkflowStatusesPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetItemShippingProfilesPayload_possibleTypes: string[] = ['SetItemShippingProfilesPayload']
+    export const isSetItemShippingProfilesPayload = (obj?: { __typename?: any } | null): obj is SetItemShippingProfilesPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetItemShippingProfilesPayload"')
+      return SetItemShippingProfilesPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetItemSiteLocationsPayload_possibleTypes: string[] = ['SetItemSiteLocationsPayload']
+    export const isSetItemSiteLocationsPayload = (obj?: { __typename?: any } | null): obj is SetItemSiteLocationsPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetItemSiteLocationsPayload"')
+      return SetItemSiteLocationsPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetItemStaffLeadsPayload_possibleTypes: string[] = ['SetItemStaffLeadsPayload']
+    export const isSetItemStaffLeadsPayload = (obj?: { __typename?: any } | null): obj is SetItemStaffLeadsPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetItemStaffLeadsPayload"')
+      return SetItemStaffLeadsPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetItemStatusesPayload_possibleTypes: string[] = ['SetItemStatusesPayload']
+    export const isSetItemStatusesPayload = (obj?: { __typename?: any } | null): obj is SetItemStatusesPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetItemStatusesPayload"')
+      return SetItemStatusesPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26232,6 +32022,94 @@ export interface WorkflowSettingsGenqlSelection{
     export const isSetPhotographyWorkflowStatusesPayload = (obj?: { __typename?: any } | null): obj is SetPhotographyWorkflowStatusesPayload => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSetPhotographyWorkflowStatusesPayload"')
       return SetPhotographyWorkflowStatusesPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetSaleItemsHighlightPayload_possibleTypes: string[] = ['SetSaleItemsHighlightPayload']
+    export const isSetSaleItemsHighlightPayload = (obj?: { __typename?: any } | null): obj is SetSaleItemsHighlightPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetSaleItemsHighlightPayload"')
+      return SetSaleItemsHighlightPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetUsersClientLeadPayload_possibleTypes: string[] = ['SetUsersClientLeadPayload']
+    export const isSetUsersClientLeadPayload = (obj?: { __typename?: any } | null): obj is SetUsersClientLeadPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetUsersClientLeadPayload"')
+      return SetUsersClientLeadPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetUsersTrustLevelPayload_possibleTypes: string[] = ['SetUsersTrustLevelPayload']
+    export const isSetUsersTrustLevelPayload = (obj?: { __typename?: any } | null): obj is SetUsersTrustLevelPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetUsersTrustLevelPayload"')
+      return SetUsersTrustLevelPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const SetUsersVipPayload_possibleTypes: string[] = ['SetUsersVipPayload']
+    export const isSetUsersVipPayload = (obj?: { __typename?: any } | null): obj is SetUsersVipPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetUsersVipPayload"')
+      return SetUsersVipPayload_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingEstimate_possibleTypes: string[] = ['ShippingEstimate']
+    export const isShippingEstimate = (obj?: { __typename?: any } | null): obj is ShippingEstimate => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingEstimate"')
+      return ShippingEstimate_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingEstimateLine_possibleTypes: string[] = ['ShippingEstimateLine']
+    export const isShippingEstimateLine = (obj?: { __typename?: any } | null): obj is ShippingEstimateLine => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingEstimateLine"')
+      return ShippingEstimateLine_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingEstimateZone_possibleTypes: string[] = ['ShippingEstimateZone']
+    export const isShippingEstimateZone = (obj?: { __typename?: any } | null): obj is ShippingEstimateZone => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingEstimateZone"')
+      return ShippingEstimateZone_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingProfile_possibleTypes: string[] = ['ShippingProfile']
+    export const isShippingProfile = (obj?: { __typename?: any } | null): obj is ShippingProfile => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingProfile"')
+      return ShippingProfile_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingRate_possibleTypes: string[] = ['ShippingRate']
+    export const isShippingRate = (obj?: { __typename?: any } | null): obj is ShippingRate => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingRate"')
+      return ShippingRate_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingShipment_possibleTypes: string[] = ['ShippingShipment']
+    export const isShippingShipment = (obj?: { __typename?: any } | null): obj is ShippingShipment => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingShipment"')
+      return ShippingShipment_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ShippingZone_possibleTypes: string[] = ['ShippingZone']
+    export const isShippingZone = (obj?: { __typename?: any } | null): obj is ShippingZone => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isShippingZone"')
+      return ShippingZone_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26348,6 +32226,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const StatementHoldEvent_possibleTypes: string[] = ['StatementHoldEvent']
+    export const isStatementHoldEvent = (obj?: { __typename?: any } | null): obj is StatementHoldEvent => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isStatementHoldEvent"')
+      return StatementHoldEvent_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const StatementLine_possibleTypes: string[] = ['StatementLine']
     export const isStatementLine = (obj?: { __typename?: any } | null): obj is StatementLine => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isStatementLine"')
@@ -26360,6 +32246,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isStatementLineCharge = (obj?: { __typename?: any } | null): obj is StatementLineCharge => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isStatementLineCharge"')
       return StatementLineCharge_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const StatementPayout_possibleTypes: string[] = ['StatementPayout']
+    export const isStatementPayout = (obj?: { __typename?: any } | null): obj is StatementPayout => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isStatementPayout"')
+      return StatementPayout_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26412,6 +32306,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const SupportedAggregator_possibleTypes: string[] = ['SupportedAggregator']
+    export const isSupportedAggregator = (obj?: { __typename?: any } | null): obj is SupportedAggregator => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSupportedAggregator"')
+      return SupportedAggregator_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const Tag_possibleTypes: string[] = ['Tag']
     export const isTag = (obj?: { __typename?: any } | null): obj is Tag => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isTag"')
@@ -26440,6 +32342,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isTaxCode = (obj?: { __typename?: any } | null): obj is TaxCode => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isTaxCode"')
       return TaxCode_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const TaxCodesSet_possibleTypes: string[] = ['ItemTypeTaxCodesSet','ItemTaxCodesSet']
+    export const isTaxCodesSet = (obj?: { __typename?: any } | null): obj is TaxCodesSet => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isTaxCodesSet"')
+      return TaxCodesSet_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26512,6 +32422,22 @@ export interface WorkflowSettingsGenqlSelection{
     export const isTwilioNotificationIntegration = (obj?: { __typename?: any } | null): obj is TwilioNotificationIntegration => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isTwilioNotificationIntegration"')
       return TwilioNotificationIntegration_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const UkBankAccount_possibleTypes: string[] = ['UkBankAccount']
+    export const isUkBankAccount = (obj?: { __typename?: any } | null): obj is UkBankAccount => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isUkBankAccount"')
+      return UkBankAccount_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const UpdateAiAssistantSettingsPayload_possibleTypes: string[] = ['UpdateAiAssistantSettingsPayload']
+    export const isUpdateAiAssistantSettingsPayload = (obj?: { __typename?: any } | null): obj is UpdateAiAssistantSettingsPayload => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isUpdateAiAssistantSettingsPayload"')
+      return UpdateAiAssistantSettingsPayload_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26652,6 +32578,14 @@ export interface WorkflowSettingsGenqlSelection{
     
 
 
+    const UserTagFailure_possibleTypes: string[] = ['UserTagFailure']
+    export const isUserTagFailure = (obj?: { __typename?: any } | null): obj is UserTagFailure => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isUserTagFailure"')
+      return UserTagFailure_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const UserToken_possibleTypes: string[] = ['UserToken']
     export const isUserToken = (obj?: { __typename?: any } | null): obj is UserToken => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isUserToken"')
@@ -26704,6 +32638,14 @@ export interface WorkflowSettingsGenqlSelection{
     export const isValuationRequestSettings = (obj?: { __typename?: any } | null): obj is ValuationRequestSettings => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isValuationRequestSettings"')
       return ValuationRequestSettings_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ValuationRequestSource_possibleTypes: string[] = ['ValuationRequestSource']
+    export const isValuationRequestSource = (obj?: { __typename?: any } | null): obj is ValuationRequestSource => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isValuationRequestSource"')
+      return ValuationRequestSource_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -26828,6 +32770,108 @@ export const enumAffiliateReportResolution = {
    MONTHLY: 'MONTHLY' as const
 }
 
+export const enumAggregatorCredentialType = {
+   USERNAME_PASSWORD: 'USERNAME_PASSWORD' as const,
+   API_KEY: 'API_KEY' as const
+}
+
+export const enumAggregatorFeeCalculationType = {
+   FLAT: 'FLAT' as const,
+   PROGRESSIVE: 'PROGRESSIVE' as const
+}
+
+export const enumAggregatorFeeScopeType = {
+   SALE: 'SALE' as const
+}
+
+export const enumAggregatorFeeStatus = {
+   ENABLED: 'ENABLED' as const,
+   DISABLED: 'DISABLED' as const
+}
+
+export const enumAggregatorItemConflictReason = {
+   NOT_SOLD_ON_PLATFORM_BASTA_HAS_WINNER: 'NOT_SOLD_ON_PLATFORM_BASTA_HAS_WINNER' as const,
+   UNKNOWN_PLATFORM_STATUS: 'UNKNOWN_PLATFORM_STATUS' as const,
+   UNREADABLE_HAMMER: 'UNREADABLE_HAMMER' as const,
+   AMOUNT_MISMATCH: 'AMOUNT_MISMATCH' as const,
+   SOLD_ON_PLATFORM_BASTA_WINNER_NOT_FROM_PLATFORM: 'SOLD_ON_PLATFORM_BASTA_WINNER_NOT_FROM_PLATFORM' as const,
+   SOLD_IN_ROOM_BASTA_WINNER_FROM_PLATFORM: 'SOLD_IN_ROOM_BASTA_WINNER_FROM_PLATFORM' as const,
+   UNKNOWN_SOLD_TO: 'UNKNOWN_SOLD_TO' as const,
+   ITEM_NOT_FOUND_IN_BASTA: 'ITEM_NOT_FOUND_IN_BASTA' as const,
+   BASTA_WINNER_FROM_PLATFORM_NOT_IN_RESULTS: 'BASTA_WINNER_FROM_PLATFORM_NOT_IN_RESULTS' as const
+}
+
+export const enumAggregatorItemResultFlag = {
+   WITHDRAWN_IN_BASTA: 'WITHDRAWN_IN_BASTA' as const,
+   AMOUNT_MISMATCH: 'AMOUNT_MISMATCH' as const,
+   WINNER_UNKNOWN: 'WINNER_UNKNOWN' as const
+}
+
+export const enumAggregatorItemResultOutcome = {
+   SOLD_ON_PLATFORM: 'SOLD_ON_PLATFORM' as const,
+   SOLD_IN_ROOM: 'SOLD_IN_ROOM' as const,
+   NOT_SOLD: 'NOT_SOLD' as const,
+   CONFLICT: 'CONFLICT' as const
+}
+
+export const enumAggregatorItemSyncState = {
+   PENDING: 'PENDING' as const,
+   CREATING: 'CREATING' as const,
+   CREATED: 'CREATED' as const,
+   FAILED: 'FAILED' as const,
+   UNCERTAIN: 'UNCERTAIN' as const,
+   DRIFTED: 'DRIFTED' as const,
+   ORPHANED: 'ORPHANED' as const,
+   SKIPPED_HIDDEN: 'SKIPPED_HIDDEN' as const,
+   BLOCKED: 'BLOCKED' as const
+}
+
+export const enumAggregatorPlatform = {
+   ATG: 'ATG' as const,
+   INVALUABLE: 'INVALUABLE' as const,
+   LIVE_AUCTIONEERS: 'LIVE_AUCTIONEERS' as const
+}
+
+export const enumAggregatorSaleResultsState = {
+   FETCHED: 'FETCHED' as const,
+   FAILED: 'FAILED' as const
+}
+
+export const enumAggregatorSaleSyncState = {
+   DISABLED: 'DISABLED' as const,
+   DISABLED_BY_ACCOUNT: 'DISABLED_BY_ACCOUNT' as const,
+   QUEUED: 'QUEUED' as const,
+   WAITING_FOR_READY: 'WAITING_FOR_READY' as const,
+   BLOCKED: 'BLOCKED' as const,
+   CREATING: 'CREATING' as const,
+   SYNCING: 'SYNCING' as const,
+   SYNCED: 'SYNCED' as const,
+   PARTIAL: 'PARTIAL' as const,
+   FAILED: 'FAILED' as const,
+   CREATE_UNCERTAIN: 'CREATE_UNCERTAIN' as const,
+   SALE_CLOSED: 'SALE_CLOSED' as const
+}
+
+export const enumAggregatorSyncIssueSeverity = {
+   ERROR: 'ERROR' as const,
+   WARNING: 'WARNING' as const
+}
+
+export const enumAggregatorWinnerMatch = {
+   MATCHED: 'MATCHED' as const,
+   AMBIGUOUS: 'AMBIGUOUS' as const,
+   NONE: 'NONE' as const,
+   NO_EMAIL: 'NO_EMAIL' as const
+}
+
+export const enumAggregatorWinnerMatchReason = {
+   LINKED_BY_HOUSE: 'LINKED_BY_HOUSE' as const,
+   MATCHED_BY_EMAIL: 'MATCHED_BY_EMAIL' as const,
+   AMBIGUOUS_EMAIL: 'AMBIGUOUS_EMAIL' as const,
+   NO_CLIENT_WITH_EMAIL: 'NO_CLIENT_WITH_EMAIL' as const,
+   NO_EMAIL: 'NO_EMAIL' as const
+}
+
 export const enumAmlRiskClass = {
    LOW: 'LOW' as const,
    HIGH: 'HIGH' as const
@@ -26896,6 +32940,11 @@ export const enumAppraisalValueBasis = {
    ARV: 'ARV' as const,
    FV: 'FV' as const,
    AGREED: 'AGREED' as const
+}
+
+export const enumAuctionNoticeKind = {
+   AMENDED: 'AMENDED' as const,
+   WITHDRAWN: 'WITHDRAWN' as const
 }
 
 export const enumAuctionSymbolType = {
@@ -26971,7 +33020,8 @@ export const enumBuyerPremiumStatus = {
 export const enumBuyerPremiumWriteScopeType = {
    SALE_ITEM: 'SALE_ITEM' as const,
    ITEM_TYPE: 'ITEM_TYPE' as const,
-   SALE_GENRE: 'SALE_GENRE' as const
+   SALE_GENRE: 'SALE_GENRE' as const,
+   SALE: 'SALE' as const
 }
 
 export const enumCataloguingWorkflowStatus = {
@@ -26991,6 +33041,12 @@ export const enumCelKind = {
    DURATION: 'DURATION' as const,
    OBJECT: 'OBJECT' as const,
    ENUM: 'ENUM' as const
+}
+
+export const enumChangeItemTypeFailureReason = {
+   DATA_DOES_NOT_FIT_TYPE: 'DATA_DOES_NOT_FIT_TYPE' as const,
+   REFERENCED_ASSET_UNAVAILABLE: 'REFERENCED_ASSET_UNAVAILABLE' as const,
+   APPRAISAL_NOT_FROZEN: 'APPRAISAL_NOT_FROZEN' as const
 }
 
 export const enumChargeBandType = {
@@ -27054,8 +33110,19 @@ export const enumClosingMethod = {
    NONE: 'NONE' as const
 }
 
+export const enumConditionReportReplyMethod = {
+   EMAILED: 'EMAILED' as const,
+   MARKED: 'MARKED' as const
+}
+
 export const enumConditionReportRequestChannel = {
    WEBSITE: 'WEBSITE' as const,
+   PHONE: 'PHONE' as const,
+   EMAIL: 'EMAIL' as const,
+   THIRD_PARTY: 'THIRD_PARTY' as const
+}
+
+export const enumConditionReportRequestManualChannel = {
    PHONE: 'PHONE' as const,
    EMAIL: 'EMAIL' as const,
    THIRD_PARTY: 'THIRD_PARTY' as const
@@ -27474,6 +33541,12 @@ export const enumImageType = {
    STAFF_PROFILE: 'STAFF_PROFILE' as const
 }
 
+export const enumInvoicePaymentProgress = {
+   UNPAID: 'UNPAID' as const,
+   PART_PAID: 'PART_PAID' as const,
+   FULLY_PAID: 'FULLY_PAID' as const
+}
+
 export const enumIssueSeverity = {
    INFO: 'INFO' as const,
    WARNING: 'WARNING' as const
@@ -27484,7 +33557,8 @@ export const enumItemLifecycleStatus = {
    AVAILABLE: 'AVAILABLE' as const,
    ALLOCATED: 'ALLOCATED' as const,
    SOLD: 'SOLD' as const,
-   RETURN_TO_VENDOR: 'RETURN_TO_VENDOR' as const
+   RETURN_TO_VENDOR: 'RETURN_TO_VENDOR' as const,
+   UNSOLD: 'UNSOLD' as const
 }
 
 export const enumItemLocationStatus = {
@@ -27496,6 +33570,20 @@ export const enumItemLocationStatus = {
 export const enumItemOrderField = {
    ITEM_NUMBER: 'ITEM_NUMBER' as const,
    CREATED: 'CREATED' as const
+}
+
+export const enumItemRequirementPurpose = {
+   WORK_OF_ART: 'WORK_OF_ART' as const,
+   GUN_LICENCE: 'GUN_LICENCE' as const,
+   CITES: 'CITES' as const,
+   VAT_STANDARD: 'VAT_STANDARD' as const,
+   VAT_IMPORT: 'VAT_IMPORT' as const,
+   ARR: 'ARR' as const
+}
+
+export const enumItemRequirementVisibility = {
+   PUBLIC: 'PUBLIC' as const,
+   PRIVATE: 'PRIVATE' as const
 }
 
 export const enumItemResult = {
@@ -27515,6 +33603,11 @@ export const enumItemStatus = {
    ITEM_PAUSED: 'ITEM_PAUSED' as const,
    ITEM_LIVE: 'ITEM_LIVE' as const,
    ITEM_WITHDRAWN: 'ITEM_WITHDRAWN' as const
+}
+
+export const enumLadderBandType = {
+   PERCENTAGE: 'PERCENTAGE' as const,
+   AMOUNT: 'AMOUNT' as const
 }
 
 export const enumLinkType = {
@@ -27768,9 +33861,13 @@ export const enumNotificationEvent = {
    DIRECT_SELL_SOLD: 'DIRECT_SELL_SOLD' as const,
    CONSIGNOR_CONTRACT_SIGNING_REQUEST: 'CONSIGNOR_CONTRACT_SIGNING_REQUEST' as const,
    CONSIGNOR_PRESALE_ADVICE: 'CONSIGNOR_PRESALE_ADVICE' as const,
+   CONSIGNOR_POSTSALE_ADVICE: 'CONSIGNOR_POSTSALE_ADVICE' as const,
    CONSIGNOR_PROPERTY_RECEIPT: 'CONSIGNOR_PROPERTY_RECEIPT' as const,
+   CONSIGNOR_VALUATION_REQUEST_CONFIRMATION: 'CONSIGNOR_VALUATION_REQUEST_CONFIRMATION' as const,
    VALUATION_REQUEST_RECEIVED: 'VALUATION_REQUEST_RECEIVED' as const,
    APPOINTMENT_REQUESTED: 'APPOINTMENT_REQUESTED' as const,
+   CONDITION_REPORT_REPLY: 'CONDITION_REPORT_REPLY' as const,
+   INVOICE_ISSUED: 'INVOICE_ISSUED' as const,
    IDENTITY_EMAIL_VERIFICATION: 'IDENTITY_EMAIL_VERIFICATION' as const,
    IDENTITY_PASSWORD_RECOVERY: 'IDENTITY_PASSWORD_RECOVERY' as const,
    IDENTITY_LOGIN_CODE: 'IDENTITY_LOGIN_CODE' as const,
@@ -27804,6 +33901,24 @@ export const enumOfferStatus = {
 export const enumOrderLineType = {
    BidAmount: 'BidAmount' as const,
    DirectSale: 'DirectSale' as const
+}
+
+export const enumOrderPaymentKind = {
+   PAYMENT: 'PAYMENT' as const,
+   REFUND: 'REFUND' as const
+}
+
+export const enumOrderPaymentMethod = {
+   BANK_TRANSFER: 'BANK_TRANSFER' as const,
+   CARD: 'CARD' as const,
+   CASH: 'CASH' as const,
+   OTHER: 'OTHER' as const
+}
+
+export const enumOrderPaymentStatus = {
+   PENDING: 'PENDING' as const,
+   SUCCEEDED: 'SUCCEEDED' as const,
+   FAILED: 'FAILED' as const
 }
 
 export const enumOrderStatus = {
@@ -28034,7 +34149,8 @@ export const enumSearchType = {
    ASSET: 'ASSET' as const,
    ACTIVITY: 'ACTIVITY' as const,
    CONSIGNMENT: 'CONSIGNMENT' as const,
-   APPRAISAL: 'APPRAISAL' as const
+   APPRAISAL: 'APPRAISAL' as const,
+   INVOICE: 'INVOICE' as const
 }
 
 export const enumSellLiveItemToBidErrorCode = {
@@ -28075,6 +34191,29 @@ export const enumSellerLocation = {
    NO: 'NO' as const,
    SE: 'SE' as const,
    GB: 'GB' as const
+}
+
+export const enumShippingChargeBasis = {
+   FIRST_ITEM: 'FIRST_ITEM' as const,
+   ADDITIONAL_ITEM: 'ADDITIONAL_ITEM' as const
+}
+
+export const enumShippingIneligibleReason = {
+   NO_PROFILE: 'NO_PROFILE' as const,
+   PROFILE_NOT_FOUND: 'PROFILE_NOT_FOUND' as const,
+   NO_ZONE: 'NO_ZONE' as const,
+   NO_RATE: 'NO_RATE' as const,
+   CURRENCY_MISMATCH: 'CURRENCY_MISMATCH' as const,
+   VALUE_UNKNOWN: 'VALUE_UNKNOWN' as const,
+   VALUE_OVER_MAX: 'VALUE_OVER_MAX' as const,
+   WEIGHT_UNKNOWN: 'WEIGHT_UNKNOWN' as const,
+   WEIGHT_OVER_MAX: 'WEIGHT_OVER_MAX' as const
+}
+
+export const enumShippingValueBasis = {
+   HAMMER: 'HAMMER' as const,
+   HIGH_ESTIMATE: 'HIGH_ESTIMATE' as const,
+   LOW_ESTIMATE: 'LOW_ESTIMATE' as const
 }
 
 export const enumSpecificationSubType = {
@@ -28215,6 +34354,28 @@ export const enumSpecificationType = {
    CLIENT_PACKAGE: 'CLIENT_PACKAGE' as const
 }
 
+export const enumStatementHoldAction = {
+   HOLD: 'HOLD' as const,
+   RELEASE: 'RELEASE' as const
+}
+
+export const enumStatementHoldSource = {
+   MANUAL: 'MANUAL' as const,
+   CONSIGNMENT: 'CONSIGNMENT' as const
+}
+
+export const enumStatementLineHoldReason = {
+   NO_INVOICE: 'NO_INVOICE' as const,
+   UNPAID: 'UNPAID' as const,
+   PART_PAID: 'PART_PAID' as const,
+   PAYMENT_REVERSED: 'PAYMENT_REVERSED' as const
+}
+
+export const enumStatementPayoutMethod = {
+   MANUAL: 'MANUAL' as const,
+   BANK_FILE: 'BANK_FILE' as const
+}
+
 export const enumStatementStatus = {
    DRAFT: 'DRAFT' as const,
    ISSUED: 'ISSUED' as const
@@ -28267,6 +34428,11 @@ export const enumUserIdType = {
 export const enumUserStatus = {
    ACTIVE: 'ACTIVE' as const,
    INACTIVE: 'INACTIVE' as const
+}
+
+export const enumUserTagFailureReason = {
+   NO_EXTERNAL_USER_ID: 'NO_EXTERNAL_USER_ID' as const,
+   NO_PERSON: 'NO_PERSON' as const
 }
 
 export const enumValuationRequestStatus = {
